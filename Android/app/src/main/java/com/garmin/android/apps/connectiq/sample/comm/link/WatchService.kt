@@ -60,6 +60,7 @@ class WatchService : Service() {
     private var waiting: (() -> Unit)? = null
     private val sendTimeout = Runnable { sendDone() }
     private var announcedDataId: Int? = null
+    private var sentWay: List<Any>? = null
     private val libraryListener: () -> Unit = { announceData() }
 
     override fun onCreate() {
@@ -69,7 +70,7 @@ class WatchService : Service() {
         app.addListener(libraryListener)
         position = PhonePosition(this) { if (!stopped) app.phonePosition = positionStatus() }
         server = try {
-            LocalServer(position = ::positionFor) { request ->
+            LocalServer(position = ::positionFor, way = ::wayFor) { request ->
                 main.post {
                     showActive()
                     wakePosition(request)
@@ -229,12 +230,20 @@ class WatchService : Service() {
             waiting = { answer(device, request, entry) }
             return
         }
-        if (request.tiles.isEmpty() && request.dataId == dataId() && !request.wantsInfo) {
+        if (request.tiles.isEmpty() && request.dataId == dataId() && !request.wantsInfo && request.wayAnswer == null) {
             app.infoPage.onPosition(app.library.state.route, request.position)
             showActive()
-            val fields = positionFor(request) ?: return
+            val way = wayFor(request)
+            val fields = positionFor(request)
+            // The position comes often, so the way may take its place when something is new.
+            val message = if (way != null && (fields == null || way.drop(2) != sentWay?.drop(2))) {
+                sentWay = way
+                listOf<Any>("w") + way
+            } else {
+                Protocol.positionMessage(fields ?: return)
+            }
             sending = true
-            transmit(device, Protocol.positionMessage(fields)) {}
+            transmit(device, message) {}
             return
         }
         sending = true
@@ -261,10 +270,19 @@ class WatchService : Service() {
     private fun messageFor(request: Protocol.Request): List<Any> {
         app.infoPage.onPosition(app.library.state.route, request.position)
         val dataId = dataId()
+        val wayAnswer = request.wayAnswer
+        if (wayAnswer != null && request.dataId == dataId) {
+            app.wayGuide.onAnswer(wayAnswer)
+            return app.wayGuide.message()
+        }
         if (request.wantsInfo && request.dataId == dataId) return Protocol.infoMessage(dataId, app.infoPage.lines(request.speed))
         return Protocol.answer(dataId, request, app.library::tile, { Base64.encodeToString(it, Base64.NO_WRAP) }, app.options,
             roadsFirst.takeIf { app.options.roadsFirst })
     }
+
+    /** Whether there is something to say about a way back. A question about it already gets it as the answer. */
+    private fun wayFor(request: Protocol.Request) =
+        if (request.version < 4 || request.wayAnswer != null || request.position == null) null else app.wayGuide.summary()
 
     private fun usesPhone() = app.options.source != PositionSource.WATCH
 

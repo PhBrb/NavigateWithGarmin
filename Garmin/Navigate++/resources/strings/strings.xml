@@ -4,4 +4,6 @@
     <string id="WaitingForPhone">Waiting for phone</string>
     <string id="LoadingMap">Loading map</string>
     <string id="Battery">Battery</string>
+    <string id="Yes">Yes</string>
+    <string id="No">No</string>
 </strings>

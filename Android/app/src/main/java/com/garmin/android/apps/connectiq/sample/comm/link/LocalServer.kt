@@ -19,6 +19,7 @@ import kotlin.concurrent.thread
 class LocalServer(
     port: Int = PORT,
     private val position: (Protocol.Request) -> List<Int>? = { null },
+    private val way: (Protocol.Request) -> List<Any>? = { null },
     private val answer: (Protocol.Request) -> List<Any>
 ) : Closeable {
     private val socket = ServerSocket(port, 8, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
@@ -68,6 +69,7 @@ class LocalServer(
     private fun json(request: Protocol.Request) = JSONObject().apply {
         put("m", JSONArray(answer(request)))
         position(request)?.let { put("p", JSONArray(it)) }
+        way(request)?.let { put("w", JSONArray(it)) } // after the answer, which has looked at the position
     }.toString()
 
     private fun readLine(input: java.io.Reader): String? {

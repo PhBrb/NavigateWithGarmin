@@ -15,6 +15,9 @@ object Protocol {
     private const val MESSAGE_BYTES = 3000
     private const val TILE_BYTES = 4000
 
+    /** Instead of a level, asks for the way back to the route. */
+    private const val WAY_LEVEL = 7
+
     /** Instead of a level, asks for the lines of the info page. */
     private const val INFO_LEVEL = 8
 
@@ -31,7 +34,9 @@ object Protocol {
         val webError: Int? = null,
         /** How the watch app ended before: how, seconds it ran, seconds since then, flags, swipes to the right. */
         val lastRun: List<Int>? = null,
-        val speedCm: Int? = null
+        val speedCm: Int? = null,
+        /** What the person has chosen about the way back, see [WayGuide.onAnswer]. */
+        val wayAnswer: Int? = null
     ) {
         val wantsInfo get() = level == INFO_LEVEL && tiles.isEmpty()
 
@@ -55,10 +60,10 @@ object Protocol {
         if (tiles.any { (x, y) -> x !in 0 until 360 * Tiles.PER_DEGREE || y !in 0 until 180 * Tiles.PER_DEGREE }) return null
         val level = if (version == 1) 1 - numbers[2] else numbers[2]
         val position = if (version == 1 || numbers[3] < 0) null else Tiles.Point(numbers[3] / 256.0, numbers[4] / 256.0)
-        // Tiles come in pairs, a single value after them is the error, or the speed for the info page.
+        // Tiles come in pairs, a single value after them is the error, the speed for the info page or the answer about the way.
         val extra = numbers.last().takeIf { (numbers.size - header) % 2 == 1 }
-        return Request(version, numbers[1], level, position, tiles.take(MAX_TILES), extra.takeIf { level != INFO_LEVEL },
-            speedCm = extra.takeIf { level == INFO_LEVEL })
+        return Request(version, numbers[1], level, position, tiles.take(MAX_TILES), extra.takeIf { level != INFO_LEVEL && level != WAY_LEVEL },
+            speedCm = extra.takeIf { level == INFO_LEVEL }, wayAnswer = extra.takeIf { level == WAY_LEVEL && tiles.isEmpty() })
     }
 
     /** Joins the state of route and maps with the styles, so that the watch notices when any of them changes. */
