@@ -56,7 +56,7 @@ class LoadLog(private val clock: () -> Long, private val time: () -> Long = Syst
         val end = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(time() - ago * 1000L))
         val conditions = listOfNotNull(
             "screen off".takeIf { flags and 1 != 0 }, "compass on".takeIf { flags and 2 != 0 },
-            "opened from a glance".takeIf { flags and 4 != 0 }, "swipes ignored: $swipes".takeIf { swipes > 0 }
+            "opened from a glance".takeIf { flags and 4 != 0 }, "swipes to the right: $swipes".takeIf { swipes > 0 }
         ).joinToString("") { ", $it" }
         val text = when (how) {
             0 -> "Watch app opened at $end crashed or lost power$conditions"

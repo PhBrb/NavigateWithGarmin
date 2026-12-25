@@ -1,25 +1,18 @@
 package com.garmin.android.apps.connectiq.sample.comm
 
+import com.garmin.android.apps.connectiq.sample.comm.link.InfoPage
 import com.garmin.android.apps.connectiq.sample.comm.link.LoadLog
 import com.garmin.android.apps.connectiq.sample.comm.link.LocalServer
+import com.garmin.android.apps.connectiq.sample.comm.link.PositionSource
 import com.garmin.android.apps.connectiq.sample.comm.link.Protocol
 import com.garmin.android.apps.connectiq.sample.comm.link.RoadsFirst
-import com.garmin.android.apps.connectiq.sample.comm.link.PositionSource
+import com.garmin.android.apps.connectiq.sample.comm.link.Sunset
 import com.garmin.android.apps.connectiq.sample.comm.link.WatchOptions
 import com.garmin.android.apps.connectiq.sample.comm.link.WatchStyles
 import com.garmin.android.apps.connectiq.sample.comm.map.MapFile
 import com.garmin.android.apps.connectiq.sample.comm.map.Tiles
 import com.garmin.android.apps.connectiq.sample.comm.route.Route
-import org.json.JSONObject
-import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import com.garmin.android.apps.connectiq.sample.comm.route.RouteProgress
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -27,6 +20,18 @@ import java.net.HttpURLConnection
 import java.net.Socket
 import java.net.URL
 import java.util.Base64
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class MapAndRouteTest {
     // Written by: python3 tools/tests/test_prepare_map.py --write-sample
@@ -297,9 +302,61 @@ class MapAndRouteTest {
         report(2, 1500, 60, 3, 0)
         assertTrue(log.lastRun()!!.matches(Regex("Watch app closed by the watch at ..:.. after 25 min, screen off, compass on")))
         report(1, 65, 60, 0, 2)
-        assertTrue(log.lastRun()!!.endsWith("after 1 min, swipes ignored: 2"))
+        assertTrue(log.lastRun()!!.endsWith("after 1 min, swipes to the right: 2"))
         report(0, 0, 60, 0, 0)
         assertTrue(log.lastRun()!!.contains("crashed"))
         assertEquals(3, log.text().lines().indexOfFirst { it.startsWith("time,") })
+    }
+
+    /** A walk along these places, in metres north and east, with the distance left after each. */
+    private fun walk(progress: RouteProgress, vararg places: Pair<Int, Int>) = places.map { (north, east) ->
+        progress.onPosition(north / 111320.0, east / 111320.0)
+        progress.left!!.roundToInt()
+    }
+
+    private fun routeOf(vararg places: Pair<Int, Int>) =
+        Route(null, listOf(places.map { (north, east) -> Route.LatLon(north / 111320.0, east / 111320.0) }))
+
+    @Test
+    fun knowsTheWayBackFromTheWayOut() {
+        val progress = RouteProgress(routeOf(0 to 0, 1000 to 0, 0 to 0))
+        assertEquals(listOf(2000, 1500, 1050, 1000, 900, 500, 0), walk(progress, 0 to 5, 500 to 5, 950 to 5, 1000 to 0, 900 to 5, 500 to 5, 0 to 0))
+    }
+
+    @Test
+    fun startsALoopAtItsStartAndEndsItAtItsEnd() {
+        val loop = routeOf(0 to 0, 1000 to 0, 1000 to 1000, 0 to 1000, 0 to 0)
+        val progress = RouteProgress(loop)
+        assertEquals(listOf(3995, 3000, 2000, 1000, 100, 0), walk(progress, 5 to 0, 1000 to 0, 1000 to 1000, 0 to 1000, 0 to 100, 0 to 0))
+        assertEquals(listOf(480), walk(RouteProgress(loop, 3500.0), 0 to 480))
+    }
+
+    @Test
+    fun findsAShortcutToALaterPartOfTheRoute() {
+        val progress = RouteProgress(routeOf(0 to 0, 3000 to 0, 3000 to 400, 0 to 400))
+        assertEquals(listOf(6400, 5900, 500), walk(progress, 0 to 0, 500 to 0, 500 to 400))
+    }
+
+    @Test
+    fun answersAWatchThatShowsTheInfoPage() {
+        val request = Protocol.parseRequest(listOf("q", 4, 99, 8, 2600, 5130, 140))!!
+        assertTrue(request.wantsInfo)
+        assertEquals(1.4, request.speed!!, 0.001)
+        assertNull(request.webError)
+        assertFalse(Protocol.parseRequest(listOf("q", 4, 99, 0, 2600, 5130))!!.wantsInfo)
+        assertEquals(listOf("i", 99, "To finish", "5 km"), Protocol.infoMessage(99, listOf("To finish", "5 km")))
+        assertEquals(listOf("0 m", "640 m", "990 m"), listOf(4.0, 642.0, 994.0).map(InfoPage::metres))
+        assertEquals(listOf("200 of 640 m", "640 m of 11 km"), listOf(InfoPage.ofTotal(200.0, 640.0), InfoPage.ofTotal(640.0, 11_000.0).replace(Regex("[.,]0"), "")))
+    }
+
+    /** Compared with published times: Berlin 21 June 2024 21:33, 21 December 2024 15:54; Quito 20 March 2024 18:25. */
+    @Test
+    fun knowsWhenTheSunSets() {
+        fun minutesOff(lat: Double, lon: Double, noonUtc: Long, sunsetUtc: Long) =
+            abs(Sunset.of(noonUtc * 1000, lat, lon)!! / 1000 - sunsetUtc) / 60
+        assertTrue(minutesOff(52.52, 13.405, 1718967600, 1718998380) <= 2)
+        assertTrue(minutesOff(52.52, 13.405, 1734778800, 1734792840) <= 2)
+        assertTrue(minutesOff(-0.18, -78.47, 1710954000, 1710977100) <= 2)
+        assertNull(Sunset.of(1718967600000, 69.65, 18.96))
     }
 }

@@ -98,7 +98,10 @@ A single number after the pairs is the code of the last web request that failed,
 
 The first web request after the app was opened also has `e=how,ran,ago,flags,swipes`, which tells how the app ended
 before. how: 0 crashed, 1 back button, 2 closed by the watch. ran and ago are seconds, after a crash ago counts from
-the start. flags: 1 screen off, 2 compass on, 4 opened from a glance. swipes counts ignored swipes to the right.
+the start. flags: 1 screen off, 2 compass on, 4 opened from a glance. swipes counts swipes to the right.
+
+`q=4,dataId,8,px,py,speed` asks for the lines of the info page. The answer is `["i",dataId,name,value,...]`
+with texts that the watch shows below its battery, up to five lines. speed is the average while walking in cm/s, or 0.
 
 A tile that comes with a higher level than the watch asked for is shown, but the watch keeps asking for it. The
 phone app uses this to send only the route, roads and paths of the four tiles around the position first, with level 9.

@@ -15,6 +15,9 @@ object Protocol {
     private const val MESSAGE_BYTES = 3000
     private const val TILE_BYTES = 4000
 
+    /** Instead of a level, asks for the lines of the info page. */
+    private const val INFO_LEVEL = 8
+
     /**
      * [level] 0 asks for everything. [position] is where the watch is, in tiles, once it knows.
      * [webError] is why the last web request of the watch failed, a code of Toybox.Communications.
@@ -26,9 +29,15 @@ object Protocol {
         val position: Tiles.Point?,
         val tiles: List<Pair<Int, Int>>,
         val webError: Int? = null,
-        /** How the watch app ended before: how, seconds it ran, seconds since then, flags, blocked swipes. */
-        val lastRun: List<Int>? = null
-    )
+        /** How the watch app ended before: how, seconds it ran, seconds since then, flags, swipes to the right. */
+        val lastRun: List<Int>? = null,
+        val speedCm: Int? = null
+    ) {
+        val wantsInfo get() = level == INFO_LEVEL && tiles.isEmpty()
+
+        /** Metres per second while walking, comes with [wantsInfo]. */
+        val speed get() = speedCm?.takeIf { it > 0 }?.let { it / 100.0 }
+    }
 
     /**
      * Understands a message from the watch, or returns null if it is not a valid request.
@@ -46,9 +55,10 @@ object Protocol {
         if (tiles.any { (x, y) -> x !in 0 until 360 * Tiles.PER_DEGREE || y !in 0 until 180 * Tiles.PER_DEGREE }) return null
         val level = if (version == 1) 1 - numbers[2] else numbers[2]
         val position = if (version == 1 || numbers[3] < 0) null else Tiles.Point(numbers[3] / 256.0, numbers[4] / 256.0)
-        // Tiles come in pairs, a single value after them is the error.
-        val webError = numbers.last().takeIf { (numbers.size - header) % 2 == 1 }
-        return Request(version, numbers[1], level, position, tiles.take(MAX_TILES), webError)
+        // Tiles come in pairs, a single value after them is the error, or the speed for the info page.
+        val extra = numbers.last().takeIf { (numbers.size - header) % 2 == 1 }
+        return Request(version, numbers[1], level, position, tiles.take(MAX_TILES), extra.takeIf { level != INFO_LEVEL },
+            speedCm = extra.takeIf { level == INFO_LEVEL })
     }
 
     /** Joins the state of route and maps with the styles, so that the watch notices when any of them changes. */
@@ -107,6 +117,9 @@ object Protocol {
 
     /** Brings the position to a watch that asks by message. In answers to web requests it has a place of its own. */
     fun positionMessage(fields: List<Int>): List<Any> = listOf("p") + fields
+
+    /** The lines of the info page, names and values in turn. */
+    fun infoMessage(dataId: Int, lines: List<String>): List<Any> = listOf<Any>("i", dataId) + lines
 
     /** Tells the watch which data the phone has, so that it drops tiles of an older route or map. */
     fun dataMessage(dataId: Int): List<Any> = listOf("r", dataId)

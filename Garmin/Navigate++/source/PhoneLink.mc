@@ -26,12 +26,22 @@ class PhoneLink {
     private const FAILURES_TO_REPORT = 2;   // a single failure is nothing to worry the user with
     private const FAILURES_TO_CHANGE = 4;   // before giving up on a way that has worked
 
+    private const INFO_LEVEL = 8;           // instead of a level, asks for the lines of the info page
+    private const INFO_MS = 5000;
+
     private const PROBE_TIMEOUT_MS = 8000;
     private const PROBE_PAUSE_MS = 60000;   // doubles with every failure in a row
     private const MAX_PROBE_PAUSE_MS = 960000;
 
     // How the app ended before, for the phone's log, until the phone has it. Only goes by web request.
     var lastRun as String?;
+
+    // The lines that the phone adds to the info page, names and values in turn. It may send any number.
+    var infoLines as Array<String> = [] as Array<String>;
+    var walkingSpeed as Float?;             // metres per second, for the time of arrival
+    private var _infoTime as Number = 0;
+    private var _infoOpen as Boolean = false;
+    private var _nextInfo as Number = 0;
 
     private var _cache as TileCache;
     private var _onTile as Method(tile as Tile?) as Void;
@@ -83,6 +93,16 @@ class PhoneLink {
         return _notice != null && System.getTimer() - _noticeEnd < 0 ? _notice : null;
     }
 
+    // While the info page is open, this asks the phone for its lines every few seconds.
+    function setInfoOpen(isOpen as Boolean) as Void {
+        _infoOpen = isOpen;
+        _nextInfo = System.getTimer();
+    }
+
+    function isInfoCurrent() as Boolean {
+        return infoLines.size() > 0 && System.getTimer() - _infoTime < 6 * INFO_MS;
+    }
+
     // Call regularly. The position and the reach around it are in tiles. Without a position this only
     // gets the styles.
     function update(located as Boolean, x as Double, y as Double, reachX as Double, reachY as Double,
@@ -110,6 +130,17 @@ class PhoneLink {
             return;
         }
         _isProbing = false;
+        if (_infoOpen && _dataId != 0 && now - _nextInfo >= 0) {
+            _nextInfo = now + INFO_MS;
+            // Phone apps before 2.11 ignore this as a message, which must not look like a lost phone.
+            _waiting = _useWeb;
+            _notBefore = now + (_useWeb ? TIMEOUT_MS : RETRY_MS);
+            var question = header(INFO_LEVEL, located);
+            var speed = walkingSpeed;
+            question.add(speed == null ? 0 : (speed * 100).toNumber());
+            ask(question);
+            return;
+        }
         var styles = self.styles;
         var missing = [] as Array<Number>;
         loadingVisible = false;
@@ -128,8 +159,7 @@ class PhoneLink {
         }
         // Without tiles this only asks whether the route, the maps and the styles are still the same.
         // The phone does not need the position for the tiles, but may use it for texts.
-        var numbers = [PROTOCOL, _dataId, level,
-            located ? (x * 256).toNumber() : -1, located ? (y * 256).toNumber() : -1] as Array<Number>;
+        var numbers = header(level, located);
         numbers.addAll(missing);
         if (_webError != 0) {
             numbers.add(_webError);     // an odd number of values after the header, older phone apps ignore it
@@ -140,6 +170,15 @@ class PhoneLink {
         }
         var pause = styles == null ? 60 : styles.checkSeconds;
         _nextCheck = now + (_isIdle && pause < IDLE_SECONDS ? IDLE_SECONDS : pause) * 1000;
+        ask(numbers);
+    }
+
+    private function header(level as Number, located as Boolean) as Array<Number> {
+        return [PROTOCOL, _dataId, level,
+            located ? (_x * 256).toNumber() : -1, located ? (_y * 256).toNumber() : -1] as Array<Number>;
+    }
+
+    private function ask(numbers as Array<Number>) as Void {
         if (_useWeb) {
             askByWeb(numbers);
         } else {
@@ -367,6 +406,15 @@ class PhoneLink {
                 }
             } else {
                 _dataId = 0;
+            }
+        } else if (type.equals("i")) {
+            if (dataId == _dataId) {
+                infoLines = data.slice(2, null) as Array<String>;
+                _infoTime = System.getTimer();
+            }
+            if (!_useWeb) {             // the answer for a tile may still be on its way
+                onAnswer();
+                return;
             }
         } else if (type.equals("r")) {
             // The phone sends this by itself, so it does not tell whether the watch reaches the phone.

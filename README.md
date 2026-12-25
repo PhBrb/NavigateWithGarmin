@@ -27,7 +27,8 @@ Maps can also be made on a PC, for example for areas that are too big for the ph
 | Start | Open Navigate++ in the list of apps on the watch, or tap "Open on watch" in the phone app. The phone can stay in your pocket, but the phone app has to stay connected. |
 | Zoom | Tap twice quickly on the upper half of the screen to zoom in, or on the lower half to zoom out. There are four steps. A single tap does nothing, so you can use it to light up the screen. |
 | Turn the map | Press the upper button to switch between two views: the map turns so that your direction is up, or north stays up. |
-| Close | Press the lower button. Swiping to the right does not close the app, so that a sleeve cannot do it. The watch remembers the last place, the zoom and the map around you. |
+| More information | Swipe to the right to see the time, the battery of the watch, the distance left on your route from the point on it that is closest to you, the distance travelled along the route, the time of arrival, and the sunset. The arrival uses your average speed over the last 20 seconds of walking. Swipe to the left or press the lower button to go back to the map. Grey values are old, because the phone did not answer. |
+| Close | Press the lower button while you see the map. The watch remembers the last place, the zoom and the map around you. |
 | Move the map | This is not possible. Your position is always in the middle. To look at other places, use "Show map on this phone". |
 | Arrow in the middle | This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points. Green means that the position is current. Grey means that it is old or missing. |
 | Red dot at the edge | North on the map. |

@@ -4,6 +4,8 @@ import android.app.Application
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.format.DateFormat
+import com.garmin.android.apps.connectiq.sample.comm.link.InfoPage
 import com.garmin.android.apps.connectiq.sample.comm.link.LoadLog
 import com.garmin.android.apps.connectiq.sample.comm.link.PositionSource
 import com.garmin.android.apps.connectiq.sample.comm.link.WatchOptions
@@ -11,6 +13,7 @@ import com.garmin.android.apps.connectiq.sample.comm.make.Downloads
 import com.garmin.android.apps.connectiq.sample.comm.make.MapJob
 import com.garmin.android.apps.connectiq.sample.comm.map.Library
 import java.io.File
+import java.util.Date
 
 /** Holds what the screen and the background service share. */
 class NavigateApp : Application() {
@@ -65,6 +68,8 @@ class NavigateApp : Application() {
         get() = settings.getBoolean(KEEP_DOWNLOADS, true)
         set(value) = settings.edit().putBoolean(KEEP_DOWNLOADS, value).apply()
     private val settings by lazy { getSharedPreferences("watch", MODE_PRIVATE) }
+
+    val infoPage by lazy { InfoPage(settings, { DateFormat.getTimeFormat(this).format(Date(it)) }) }
 
     private val main = Handler(Looper.getMainLooper())
     private val listeners = mutableSetOf<() -> Unit>()

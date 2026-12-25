@@ -229,7 +229,8 @@ class WatchService : Service() {
             waiting = { answer(device, request, entry) }
             return
         }
-        if (request.tiles.isEmpty() && request.dataId == dataId()) {
+        if (request.tiles.isEmpty() && request.dataId == dataId() && !request.wantsInfo) {
+            app.infoPage.onPosition(app.library.state.route, request.position)
             showActive()
             val fields = positionFor(request) ?: return
             sending = true
@@ -257,9 +258,13 @@ class WatchService : Service() {
 
     private fun dataId() = Protocol.dataId(app.library.state.dataId, app.options)
 
-    private fun messageFor(request: Protocol.Request) =
-        Protocol.answer(dataId(), request, app.library::tile, { Base64.encodeToString(it, Base64.NO_WRAP) }, app.options,
+    private fun messageFor(request: Protocol.Request): List<Any> {
+        app.infoPage.onPosition(app.library.state.route, request.position)
+        val dataId = dataId()
+        if (request.wantsInfo && request.dataId == dataId) return Protocol.infoMessage(dataId, app.infoPage.lines(request.speed))
+        return Protocol.answer(dataId, request, app.library::tile, { Base64.encodeToString(it, Base64.NO_WRAP) }, app.options,
             roadsFirst.takeIf { app.options.roadsFirst })
+    }
 
     private fun usesPhone() = app.options.source != PositionSource.WATCH
 
