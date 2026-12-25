@@ -2,6 +2,7 @@ package com.garmin.android.apps.connectiq.sample.comm
 
 import com.garmin.android.apps.connectiq.sample.comm.link.LocalServer
 import com.garmin.android.apps.connectiq.sample.comm.link.Protocol
+import com.garmin.android.apps.connectiq.sample.comm.link.RoadsFirst
 import com.garmin.android.apps.connectiq.sample.comm.link.PositionSource
 import com.garmin.android.apps.connectiq.sample.comm.link.WatchOptions
 import com.garmin.android.apps.connectiq.sample.comm.link.WatchStyles
@@ -128,6 +129,29 @@ class MapAndRouteTest {
         assertEquals("one tile per message when they are large", 3 + 3, large.size)
         val empty = Protocol.answer(99, request, { _, _ -> ByteArray(0) }, encode)
         assertEquals("", empty[5])
+    }
+
+    @Test
+    fun sendsRoadsOfTheTilesAroundFirst() {
+        val path = byteArrayOf(3, 2, 0, 0, 9, 9)
+        val forest = byteArrayOf(11, 3, 0, 0, 9, 9, 0, 9)
+        val tile = (1..150).fold(path) { all, _ -> all + forest }
+        val encode = { b: ByteArray -> Base64.getEncoder().encodeToString(b) }
+        // In the north-west of tile 10, 20, so the tiles around are 9 and 10, 19 and 20.
+        val request = Protocol.parseRequest(listOf("q", 4, 99, 0, 2600, 5130, 10, 20, 9, 20, 10, 19, 9, 19, 11, 20))!!
+        val roadsFirst = RoadsFirst()
+        val ask = { Protocol.answer(99, request, { _, _ -> tile }, encode, roadsFirst = roadsFirst) }
+
+        val first = ask()
+        assertEquals(listOf("t", 99, RoadsFirst.LEVEL, 10, 20, encode(path)), first.take(6))
+        assertEquals("only the four tiles around", 3 + 4 * 3, first.size)
+        assertEquals(listOf("t", 99, 0, 10, 20, encode(tile)), ask().take(6))
+
+        roadsFirst.clear()
+        assertEquals(first, ask())
+        roadsFirst.clear()
+        val small = Protocol.answer(99, request, { _, _ -> path + forest }, encode, roadsFirst = roadsFirst)
+        assertEquals("small tiles fit in one message", 0, small[2])
     }
 
     @Test

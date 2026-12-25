@@ -17,10 +17,11 @@ import kotlin.math.roundToInt
 
 /**
  * The phone's GPS for the watch. It only runs while the watch keeps asking. Use it on the main thread.
+ * Without GPS, such as indoors, it takes the rougher position from Wi-Fi and mobile networks.
  * [onChange] is called when [state] may have changed.
  */
 class PhonePosition(private val context: Context, private val onChange: () -> Unit = {}) {
-    enum class State { NO_PERMISSION, SWITCHED_OFF, NO_GPS, NOT_ASKED, SEARCHING, WORKING }
+    enum class State { NO_PERMISSION, SWITCHED_OFF, NO_GPS, NOT_ASKED, SEARCHING, ROUGH, WORKING }
 
     private val locations = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     private val main = Handler(Looper.getMainLooper())
@@ -32,6 +33,8 @@ class PhonePosition(private val context: Context, private val onChange: () -> Un
 
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
+            val old = this@PhonePosition.location
+            if (!isGps(location) && old != null && isGps(old) && isCurrent(old, SystemClock.elapsedRealtimeNanos())) return
             this@PhonePosition.location = location
             onChange()
         }
@@ -52,13 +55,15 @@ class PhonePosition(private val context: Context, private val onChange: () -> Un
     }
 
     private fun start() {
-        try {
-            locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, INTERVAL_MS, 0f, listener, Looper.getMainLooper())
-            running = true
-        } catch (e: SecurityException) {
-            Log.w(TAG, "No permission for the location", e)
-        } catch (e: IllegalArgumentException) {
-            Log.w(TAG, "This phone has no GPS", e)
+        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+            try {
+                locations.requestLocationUpdates(provider, INTERVAL_MS, 0f, listener, Looper.getMainLooper())
+                running = true
+            } catch (e: SecurityException) {
+                Log.w(TAG, "No permission for the location", e)
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "This phone has no $provider", e)
+            }
         }
     }
 
@@ -76,6 +81,7 @@ class PhonePosition(private val context: Context, private val onChange: () -> Un
         LocationManager.GPS_PROVIDER !in locations.allProviders -> State.NO_GPS
         !running -> State.NOT_ASKED
         fields() == null -> State.SEARCHING
+        location?.let(::isGps) == false -> State.ROUGH
         else -> State.WORKING
     }
 
@@ -90,6 +96,9 @@ class PhonePosition(private val context: Context, private val onChange: () -> Un
         private const val INTERVAL_MS = 1000L
         private const val MAX_AGE_NANOS = 10_000_000_000L
 
+        /** Networks are only checked now and then. */
+        private const val MAX_ROUGH_AGE_NANOS = 40_000_000_000L
+
         /** The watch asks at least every 30 seconds, even with its screen off. */
         private const val KEEP_RUNNING_MS = 90_000L
 
@@ -97,9 +106,14 @@ class PhonePosition(private val context: Context, private val onChange: () -> Un
             context, Manifest.permission.ACCESS_FINE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
 
+        private fun isGps(location: Location) = location.provider == LocationManager.GPS_PROVIDER
+
+        private fun isCurrent(location: Location, nowNanos: Long) =
+            nowNanos - location.elapsedRealtimeNanos <= if (isGps(location)) MAX_AGE_NANOS else MAX_ROUGH_AGE_NANOS
+
         fun fieldsOf(location: Location, nowNanos: Long): List<Int>? {
             val age = (nowNanos - location.elapsedRealtimeNanos).coerceAtLeast(0)
-            if (age > MAX_AGE_NANOS || !location.hasAccuracy()) return null
+            if (!isCurrent(location, nowNanos) || !location.hasAccuracy()) return null
             return listOf(
                 (location.latitude * 1e7).roundToInt(),
                 (location.longitude * 1e7).roundToInt(),

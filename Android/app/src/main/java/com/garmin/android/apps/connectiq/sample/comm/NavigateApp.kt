@@ -45,7 +45,8 @@ class NavigateApp : Application() {
     var options = WatchOptions()
         set(value) {
             field = value
-            settings.edit().putString(SOURCE, value.source.name).putBoolean(COMPASS_NORTH, value.compassNorth).apply()
+            settings.edit().putString(SOURCE, value.source.name).putBoolean(COMPASS_NORTH, value.compassNorth)
+                .putBoolean(ROADS_FIRST, value.roadsFirst).apply()
             notifyChanged()
         }
 
@@ -61,7 +62,8 @@ class NavigateApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val source = PositionSource.values().firstOrNull { it.name == settings.getString(SOURCE, null) }
-        options = WatchOptions(source ?: PositionSource.WATCH, settings.getBoolean(COMPASS_NORTH, false))
+        options = WatchOptions(source ?: PositionSource.WATCH, settings.getBoolean(COMPASS_NORTH, false),
+            settings.getBoolean(ROADS_FIRST, true))
         watchStatus = getString(R.string.watch_stopped)
         library = Library(this) { main.post { notifyChanged() } }
         library.reload()
@@ -80,6 +82,7 @@ class NavigateApp : Application() {
     private companion object {
         const val SOURCE = "source"
         const val COMPASS_NORTH = "compass_north"
+        const val ROADS_FIRST = "roads_first"
         const val KEEP_DOWNLOADS = "keep_downloads"
     }
 }

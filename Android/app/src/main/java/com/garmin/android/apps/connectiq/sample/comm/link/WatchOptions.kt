@@ -8,5 +8,8 @@ data class WatchOptions(
     val source: PositionSource = PositionSource.WATCH,
 
     /** Marks where the compass of the watch sees north, for checking the compass. */
-    val compassNorth: Boolean = false
+    val compassNorth: Boolean = false,
+
+    /** See [RoadsFirst]. This is no part of the styles. */
+    val roadsFirst: Boolean = true
 )

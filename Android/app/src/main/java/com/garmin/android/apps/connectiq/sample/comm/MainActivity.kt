@@ -3,9 +3,12 @@ package com.garmin.android.apps.connectiq.sample.comm
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.TypedValue
 import android.view.View
 import android.widget.Button
 import android.widget.CompoundButton
@@ -14,6 +17,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import com.garmin.android.apps.connectiq.sample.comm.link.PhonePosition
 import com.garmin.android.apps.connectiq.sample.comm.link.PositionSource
 import com.garmin.android.apps.connectiq.sample.comm.link.WatchService
@@ -24,6 +29,8 @@ import java.util.Date
 class MainActivity : AppCompatActivity() {
     private val app get() = application as NavigateApp
     private val refresh: () -> Unit = { show() }
+    private lateinit var buttonTextColors: ColorStateList
+    private var buttonColor = 0
 
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         uri?.let { app.library.chooseFolder(it) }
@@ -68,6 +75,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        buttonTextColors = findViewById<Button>(R.id.start_stop).textColors
+        buttonColor = TypedValue().also { theme.resolveAttribute(androidx.appcompat.R.attr.colorButtonNormal, it, true) }
+            .let { if (it.resourceId != 0) ContextCompat.getColor(this, it.resourceId) else it.data }
         onClick(R.id.open_on_watch) { WatchService.start(this, openOnWatch = true) }
         onClick(R.id.start_stop) {
             if (app.serviceRunning) WatchService.stop(this) else WatchService.start(this)
@@ -81,9 +91,16 @@ class MainActivity : AppCompatActivity() {
         onClick(R.id.make_map) { startActivity(Intent(this, MakeMapActivity::class.java)) }
         onClick(R.id.open_map) { startActivity(Intent(this, MapActivity::class.java)) }
 
+        findViewById<TextView>(R.id.version).text =
+            getString(R.string.version, packageManager.getPackageInfo(packageName, 0).versionName)
+
         findViewById<CompoundButton>(R.id.compass_north).apply {
             isChecked = app.options.compassNorth
             setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(compassNorth = checked) }
+        }
+        findViewById<CompoundButton>(R.id.roads_first).apply {
+            isChecked = app.options.roadsFirst
+            setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(roadsFirst = checked) }
         }
         val sources = findViewById<RadioGroup>(R.id.position_source)
         sources.check(SOURCES.getValue(app.options.source))
@@ -133,12 +150,17 @@ class MainActivity : AppCompatActivity() {
     private fun show() {
         val state = app.library.state
         findViewById<TextView>(R.id.watch_status).text = app.watchStatus
-        findViewById<Button>(R.id.start_stop).setText(if (app.serviceRunning) R.string.stop else R.string.start)
+        findViewById<Button>(R.id.start_stop).apply {
+            setText(if (app.serviceRunning) R.string.stop else R.string.start)
+            // Without the connection the watch gets nothing, so this should be hard to miss.
+            ViewCompat.setBackgroundTintList(this, ColorStateList.valueOf(if (app.serviceRunning) buttonColor else STOPPED_COLOR))
+            setTextColor(if (app.serviceRunning) buttonTextColors else ColorStateList.valueOf(Color.WHITE))
+        }
         findViewById<View>(R.id.open_on_watch).isEnabled = app.serviceRunning
 
-        findViewById<TextView>(R.id.position_status).apply {
-            text = app.phonePosition
-            visibility = if (app.phonePosition == null) View.GONE else View.VISIBLE
+        findViewById<TextView>(R.id.position_status).text = when {
+            app.options.source == PositionSource.WATCH -> getString(R.string.phone_gps_not_used)
+            else -> app.phonePosition ?: getString(R.string.phone_gps_stopped)
         }
 
         val route = state.route
@@ -163,6 +185,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private companion object {
+        const val STOPPED_COLOR = 0xFFC62828.toInt()
         val SOURCES = mapOf(
             PositionSource.WATCH to R.id.source_watch,
             PositionSource.PHONE to R.id.source_phone,

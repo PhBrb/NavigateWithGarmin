@@ -53,12 +53,14 @@ object Protocol {
         request: Request,
         tile: (Int, Int) -> ByteArray,
         encode: (ByteArray) -> String,
-        options: WatchOptions = WatchOptions()
+        options: WatchOptions = WatchOptions(),
+        roadsFirst: RoadsFirst? = null
     ): List<Any> = if (request.version > 1 && request.dataId != dataId) {
+        roadsFirst?.clear()
         val usable = if (canUsePhonePosition(request)) options else options.copy(source = PositionSource.WATCH)
         listOf("s", dataId, encode(WatchStyles.bytes(inMetres = request.version > 2, usable)))
     } else {
-        tilesMessage(dataId, request, tile, encode)
+        tilesMessage(dataId, request, tile, encode, roadsFirst)
     }
 
     /**
@@ -69,17 +71,26 @@ object Protocol {
         dataId: Int,
         request: Request,
         tile: (Int, Int) -> ByteArray,
-        encode: (ByteArray) -> String
+        encode: (ByteArray) -> String,
+        roadsFirst: RoadsFirst?
     ): List<Any> {
+        val whole = { x: Int, y: Int ->
+            Tiles.select(tile(x, y), request.level == 0, TILE_BYTES, buildings = request.version > 1)
+        }
+        val roads = roadsFirst?.takeIf { request.version > 1 }?.choose(request, MESSAGE_BYTES, whole).orEmpty()
+        if (roads.isNotEmpty()) {
+            return listOf<Any>("t", dataId, RoadsFirst.LEVEL) + roads.flatMap { (x, y, shapes) -> listOf(x, y, encode(shapes)) }
+        }
         val message = mutableListOf<Any>("t", dataId, if (request.version == 1) 1 - request.level else request.level)
         var used = 0
         for ((x, y) in request.tiles) {
-            val shapes = Tiles.select(tile(x, y), request.level == 0, TILE_BYTES, buildings = request.version > 1)
+            val shapes = whole(x, y)
             if (used > 0 && used + shapes.size > MESSAGE_BYTES) break
             used += shapes.size
             message += x
             message += y
             message += encode(shapes)
+            roadsFirst?.onSent(x, y)
         }
         return message
     }

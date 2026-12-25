@@ -40,6 +40,7 @@ class WatchService : Service() {
     private val watchApp = IQApp(WATCH_APP_ID)
     private lateinit var connectIQ: ConnectIQ
     private lateinit var position: PhonePosition
+    private val roadsFirst = RoadsFirst()
     private var server: LocalServer? = null
     private var ready = false
     private var stopped = false
@@ -190,7 +191,8 @@ class WatchService : Service() {
     private fun dataId() = Protocol.dataId(app.library.state.dataId, app.options)
 
     private fun messageFor(request: Protocol.Request) =
-        Protocol.answer(dataId(), request, app.library::tile, { Base64.encodeToString(it, Base64.NO_WRAP) }, app.options)
+        Protocol.answer(dataId(), request, app.library::tile, { Base64.encodeToString(it, Base64.NO_WRAP) }, app.options,
+            roadsFirst.takeIf { app.options.roadsFirst })
 
     private fun usesPhone() = app.options.source != PositionSource.WATCH
 
@@ -207,6 +209,7 @@ class WatchService : Service() {
             PhonePosition.State.NO_GPS -> getString(R.string.phone_gps_missing)
             PhonePosition.State.NOT_ASKED -> getString(R.string.phone_gps_not_asked)
             PhonePosition.State.SEARCHING -> getString(R.string.phone_gps_searching)
+            PhonePosition.State.ROUGH -> getString(R.string.phone_gps_rough, position.accuracy() ?: 0)
             PhonePosition.State.WORKING -> getString(R.string.phone_gps_working, position.accuracy() ?: 0)
         }
     }

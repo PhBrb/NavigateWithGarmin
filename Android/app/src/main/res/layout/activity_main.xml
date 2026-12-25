@@ -90,14 +90,32 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingTop="4dp"
-            android:paddingBottom="8dp"
-            android:visibility="gone" />
+            android:paddingBottom="8dp" />
 
         <TextView
             style="@style/TextAppearance.AppCompat.Caption"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/source_info" />
+
+        <TextView
+            style="@style/TextAppearance.AppCompat.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="24dp"
+            android:text="@string/section_loading" />
+
+        <CheckBox
+            android:id="@+id/roads_first"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/roads_first" />
+
+        <TextView
+            style="@style/TextAppearance.AppCompat.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/roads_first_info" />
 
         <TextView
             style="@style/TextAppearance.AppCompat.Title"
@@ -182,5 +200,11 @@
             android:layout_height="wrap_content"
             android:paddingTop="24dp"
             android:text="@string/attribution" />
+
+        <TextView
+            android:id="@+id/version"
+            style="@style/TextAppearance.AppCompat.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
     </LinearLayout>
 </ScrollView>

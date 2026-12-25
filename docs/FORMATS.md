@@ -94,6 +94,9 @@ not reach Android with some versions of Garmin Connect
 A position is `[latitude, longitude, accuracy, speed, course, age]`: 1e-7 degrees, metres, 0.1 m/s, degrees or -1, and
 0.1 seconds. When the watch asks by message and lacks no tiles, the phone sends it as `["p", latitude, ...]`.
 
+A tile that comes with a higher level than the watch asked for is shown, but the watch keeps asking for it. The
+phone app uses this to send only the route, roads and paths of the four tiles around the position first, with level 9.
+
 The watch starts with dataId 0 and so gets the styles first. `level` 0 asks for everything, 1 leaves out the
 details. `px` and `py` are the position in tiles times 256, or -1. `shapes` and `styles` are Base64, because
 Garmin's Android SDK cannot send bytes. `shapes` is an empty string if there is nothing in the tile.
