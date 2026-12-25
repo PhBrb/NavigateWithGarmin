@@ -37,6 +37,7 @@
         <item>Red dot at the edge</item>
         <item>Light blue ring at the edge</item>
         <item>Yellow line</item>
+        <item>Lines with red edges</item>
         <item>Pink line</item>
         <item>Bar at the bottom</item>
         <item>\"Waiting for GPS\"</item>
@@ -53,7 +54,8 @@
         <item>This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points. Green means that the position is current. Grey means that it is old or missing.</item>
         <item>North on the map.</item>
         <item>North according to the compass of the watch. It is only there if you switch it on under \"Debug\" in this app. If the dot is inside the ring, both agree.</item>
-        <item>The way from you back to the route. When you are more than 100 m away from the route, the watch vibrates and asks if it should show one. Press the upper button for yes or the lower one for no, or tap the answer. After a no, it asks again only once you have been back on the route. To get a way without being asked, or to remove it, swipe to the right and press the upper button. The way follows the roads and paths of the map, but the map does not know which of them are private, closed or on a bridge, so look before you follow it.</item>
+        <item>The way from you back to the route. When you are more than 100 m away from the route, the watch vibrates and asks if it should show one. Press the upper button for yes or the lower one for no, or tap the answer. After a no, it asks again only once you have been back on the route. To get a way without being asked, or to remove it, swipe to the right and press the upper button. The way follows the roads and paths of the map, but the map does not know which of them are private, closed or on a bridge, so look before you follow it. It starts with a straight line to the nearest path, which may cross steep ground. It never uses paths rated T5 or T6 or via ferratas, uses T4 only if there is hardly another way and then says so, and avoids T3 a little. Paths without a rating count as normal ones.</item>
+        <item>Difficult paths. A white middle means T3 on the hiking scale (demanding mountain hiking), a yellow middle T4 (alpine hiking), and a black middle T5, T6 or a via ferrata, a climbing route with steel cables. The middle also shows on your planned route. Volunteers enter these ratings in OpenStreetMap and many are missing, so a path without red edges can be dangerous too. Ice, damage and closures are not shown. Maps made with version 2.12 or older do not have these marks.</item>
         <item>Your planned route. The legend of the map on this phone explains the other lines and symbols.</item>
         <item>The scale: 50, 100, 200 or 500 m, depending on the zoom. The two larger ones leave out details such as buildings.</item>
         <item>There is no current position. Outdoors it can take a few minutes. The map shows the last known place.</item>
@@ -72,6 +74,9 @@
     <string name="maps_loading">Loading…</string>
     <string name="map_info">%1$s, %2$.1f MB, prepared %3$s</string>
     <string name="map_failed">%1$s could not be read. Maps from an older version have to be made again.</string>
+
+    <string name="map_unrated">, without marks for difficult paths</string>
+    <string name="maps_unrated">Some of your maps are from an older version. They show difficult paths and via ferratas like any other path, and the way back may use them. Make these maps again to change that.</string>
 
     <string name="make_title">Get a map</string>
     <string name="make_where">Where?</string>
@@ -174,9 +179,13 @@
     <string name="legend_none">Hide all</string>
     <string name="legend_close">Close</string>
     <string name="legend_detail">%1$s (only when zoomed in)</string>
+    <string name="legend_ratings">T3 to T6 are ratings of the hiking scale. Many paths have none in OpenStreetMap, so a path without red edges can be dangerous too.</string>
     <string name="kind_route">Planned route</string>
     <string name="kind_trail">Marked hiking trail</string>
     <string name="kind_path">Path</string>
+    <string name="kind_difficult">Difficult path (T3)</string>
+    <string name="kind_alpine">Very difficult path (T4)</string>
+    <string name="kind_extreme">Extremely difficult path (T5, T6) or via ferrata</string>
     <string name="kind_cycleway">Cycle path</string>
     <string name="kind_track">Track</string>
     <string name="kind_minor_road">Minor road</string>
@@ -209,6 +218,9 @@
     <string name="way_question">%1$s off route.\nShow way back?</string>
     <string name="way_searching">Looking for\na way back</string>
     <string name="way_found">Way back: %1$s</string>
+    <string name="way_alpine">%1$s very difficult (T4)</string>
+    <string name="way_unrated">Difficulty unknown</string>
+    <string name="way_dangerous">No way back\nwithout very\ndangerous paths</string>
     <string name="way_on_route">You are on\nthe route</string>
     <string name="way_none">No way back found</string>
 </resources>

@@ -65,6 +65,19 @@ class MapAndRouteTest {
     }
 
     @Test
+    fun opensOlderMapsAndKnowsThatTheyLackRatings() {
+        val file = File.createTempFile("map", null)
+        for ((version, isRated) in listOf('4' to false, '5' to false, '6' to true)) {
+            file.writeBytes(sample.readBytes().also { it[6] = version.code.toByte() })
+            open(file).use {
+                assertEquals(isRated, it.isRated)
+                assertNotNull(it.tile(home.first, home.second))
+            }
+        }
+        file.delete()
+    }
+
+    @Test
     fun refusesOtherAndDamagedFiles() {
         val file = File.createTempFile("map", null)
         file.writeText("something else entirely")
@@ -226,7 +239,7 @@ class MapAndRouteTest {
             repeat(parts) { pos += 6 + 2 * bytes[pos + 5] }
         }
         assertEquals("the position source comes last", bytes.size, pos + 1)
-        assertEquals(((1..23) + (64..74) + WatchStyles.LABEL + listOfNotNull(extra)).toSet(), kinds.toSet())
+        assertEquals(((1..27) + (64..74) + WatchStyles.LABEL + listOfNotNull(extra)).toSet(), kinds.toSet())
         return kinds.toSet()
     }
 

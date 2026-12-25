@@ -24,6 +24,10 @@ internal object Kinds {
     const val FENCE = 21
     const val DRIVEWAY = 22
     const val SQUARE = 23
+    const val DIFFICULT = 24 // T3
+    const val ALPINE = 25    // T4
+    const val EXTREME = 26   // T5 and T6
+    const val FERRATA = 27
     const val PEAK = 64
     const val HUT = 65
     const val DRINK = 66
@@ -48,16 +52,26 @@ internal object Kinds {
     val ROADS = ROAD_WIDTHS.values.flatten().map { it.second }.toSet()
 
     /** Most important first. If a tile is too big for one message, the end is cut off. */
-    val PRIORITY = listOf(TRAIL) + (PEAK..GATE) + listOf(
+    val PRIORITY = listOf(FERRATA, EXTREME, ALPINE, DIFFICULT, TRAIL) + (PEAK..GATE) + listOf(
         PATH, TRACK, CYCLEWAY, ROAD_MINOR, MINOR_MEDIUM, MINOR_WIDE, ROAD_MAJOR, MAJOR_MEDIUM, MAJOR_WIDE, SQUARE,
         WATER, WATER_AREA, WOOD, RAIL, BARRIER, POWER, BUILDING, AREA, DRIVEWAY, FENCE, OTHER
     )
     val RANK = IntArray(128).also { for ((i, kind) in PRIORITY.withIndex()) it[kind] = i }
 
-    private val PATH_VALUES = setOf("path", "footway", "steps", "bridleway", "via_ferrata")
+    private val PATH_VALUES =
+        setOf("path", "footway", "steps", "bridleway", "via_ferrata", "ladder", "scramble", "demanding_path")
     private val MAJOR_VALUES =
         listOf("motorway", "trunk", "primary", "secondary", "tertiary").flatMap { listOf(it, it + "_link") }.toSet()
     val HIKING_ROUTES = setOf("hiking", "foot", "walking")
+    val FERRATA_ROUTES = setOf("via_ferrata", "ferrata")
+
+    /** The hiking scale of the Swiss Alpine Club. T1 and T2 are not marked, just like ways without a rating. */
+    private val SAC_SCALE = mapOf(
+        "demanding_mountain_hiking" to DIFFICULT, "alpine_hiking" to ALPINE,
+        "demanding_alpine_hiking" to EXTREME, "difficult_alpine_hiking" to EXTREME,
+        "T3" to DIFFICULT, "T4" to ALPINE, "T5" to EXTREME, "T6" to EXTREME
+    )
+    private val FERRATA_KEYS = listOf("via_ferrata_scale", "via_ferrata", "ferrata")
 
     private val POI_TAGS = listOf(
         "natural" to mapOf(
@@ -165,6 +179,22 @@ internal object Kinds {
             service == "driveway" || service == "parking_aisle" || service == "drive-through" -> DRIVEWAY
             highway in MAJOR_VALUES -> ROAD_MAJOR
             else -> ROAD_MINOR
+        }
+    }
+
+    /** Class of a way that is a via ferrata or rated T3 or more, otherwise -1. No rating does not mean easy. */
+    fun difficulty(tags: Map<String, String>): Int {
+        val highway = tags["highway"]
+        val cai = tags["cai_scale"].orEmpty() // the scale of the Italian Alpine Club
+        if (highway == "via_ferrata" || "via_ferrata" in tags["sport"].orEmpty().split(";") || cai.startsWith("EEA") ||
+            FERRATA_KEYS.any { (tags[it] ?: "no") != "no" }
+        ) return FERRATA
+        val sac = tags["sac_scale"]
+        val rated = sac.orEmpty().split(";").maxOf { SAC_SCALE[it.trim()] ?: -1 }
+        return when {
+            highway == "scramble" || highway == "demanding_path" -> maxOf(rated, ALPINE) // beyond walking, and rarely rated
+            sac == null && cai == "EE" -> DIFFICULT
+            else -> rated
         }
     }
 

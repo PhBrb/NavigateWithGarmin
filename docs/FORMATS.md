@@ -46,10 +46,15 @@ importance, so a tile that is too big can simply be cut off after a whole shape.
 | 9 | railway, lift | 66 | water source | 16 | cycle path |
 | 17 | minor road, 8 m | 18 | minor road, 13 m | 19 | major road, 14 m |
 | 20 | major road, 21 m | 21 | fence, hedge, wall * | 22 | driveway, parking aisle * |
-| 23 | square (solid) | | | | |
+| 23 | square (solid) | 24 | path rated T3 | 25 | path rated T4 |
+| 26 | path rated T5 or T6 | 27 | via ferrata | | |
 
 Roads are lines in the middle of a band. The class says how wide the band is, including the pavements, cycle
 paths and opposite lanes beside it, which are left out of the map. Marked trails are kept.
+
+Classes 24 to 27 come from `sac_scale`, `cai_scale` and the tags and relations of via ferratas. They replace the class the
+way would have otherwise, also that of a marked trail. All other classes say nothing about the difficulty: most ways have
+no rating, and T1 and T2 are not marked either.
 
 \* left out when the watch is zoomed out
 
@@ -59,7 +64,7 @@ All numbers are big-endian.
 
 | Size | Meaning |
 |---|---|
-| 8 | `NWGMAP5\n`. Version 4 is the same without the classes 17 to 23 |
+| 8 | `NWGMAP6\n`. Version 5 is the same without the classes 24 to 27, version 4 also without 17 to 23 |
 | 4 + n | length and JSON header: name, bbox, tiles, osm_timestamp, created, eps_m, attribution |
 | 4 | number of blocks |
 | 20 per block | block x (2), block y (2), file offset (8), compressed size (4), raw size (4) |
@@ -121,7 +126,8 @@ seconds is how soon the watch should ask again. id changes with everything new, 
 The answer is `["w",state,seconds,id,text]`, and with state 3 also `colour,width,x,y,x,y,...` with the points in 1/4096 of a tile.
 
 The map has no connections between ways. The phone connects lines that cross or that end within a few metres of another one
-(`WayBack.kt`), so a bridge is connected with what is below it. Changes to the simplification of lines matter for this.
+(`WayBack.kt`), so a bridge is connected with what is below it. Classes 26 and 27 are never used, 25 costs ten times as
+much as a path and 24 costs 1.3 times as much. Changes to the simplification of lines matter for this.
 
 A tile that comes with a higher level than the watch asked for is shown, but the watch keeps asking for it. The
 phone app uses this to send only the route, roads and paths of the four tiles around the position first, with level 9.

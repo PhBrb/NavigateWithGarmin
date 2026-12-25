@@ -319,7 +319,9 @@ class MakeMapActivity : AppCompatActivity() {
         val own = app.library.state.maps.filter { it.isOwn }
         for (map in own) {
             val row = layoutInflater.inflate(R.layout.row_map, list, false)
-            row.findViewById<TextView>(R.id.row_name).text = getString(R.string.make_map, map.fileName.removeSuffix(".nwgmap"), map.size / 1e6)
+            row.findViewById<TextView>(R.id.row_name).text =
+                getString(R.string.make_map, map.fileName.removeSuffix(".nwgmap"), map.size / 1e6) +
+                    if (map.file.isRated) "" else getString(R.string.map_unrated)
             row.findViewById<View>(R.id.row_delete).apply {
                 isEnabled = !running
                 setOnClickListener {

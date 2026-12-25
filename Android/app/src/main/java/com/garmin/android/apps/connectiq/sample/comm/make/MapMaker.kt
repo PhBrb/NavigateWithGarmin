@@ -77,6 +77,7 @@ class MapMaker(
     private val wayBox = area?.let { around(it, WAYS_AROUND_M) }
 
     private val trails = IdMap()
+    private val ferratas = IdMap()
     private val inherited = IdMap()          // way -> place in inheritedTags
     private val inheritedTags = mutableListOf<Map<String, String>>()
     private val areaWays = IdMap()           // way -> class of its area
@@ -184,7 +185,7 @@ class MapMaker(
         }
         block.relations { tags, ways, holes ->
             val type = tags["type"]
-            if (type == "multipolygon" || type == "route" && tags["route"] in Kinds.HIKING_ROUTES) {
+            if (type == "multipolygon" || type == "route" && (tags["route"] in Kinds.HIKING_ROUTES || tags["route"] in Kinds.FERRATA_ROUTES)) {
                 found.relations += Relation(tags, ways, holes)
             }
         }
@@ -194,7 +195,8 @@ class MapMaker(
 
     private fun addRelation(relation: Relation) {
         if (relation.tags["type"] == "route") {
-            for (way in relation.ways) trails[way] = 1
+            val members = if (relation.tags["route"] in Kinds.FERRATA_ROUTES) ferratas else trails
+            for (way in relation.ways) members[way] = 1
             return
         }
         val useful = Kinds.useful(relation.tags)
@@ -218,8 +220,9 @@ class MapMaker(
             var useful = Kinds.useful(tags)
             val areaKind = areaWays[id]
             val onTrail = id in trails
+            val onFerrata = id in ferratas
             val place = inherited[id]
-            if (useful.isEmpty() && areaKind < 0 && !onTrail && place < 0) return@ways
+            if (useful.isEmpty() && areaKind < 0 && !onTrail && !onFerrata && place < 0) return@ways
             val positions = nodes.lookup(refs)
             if (positions.size < 4) return@ways
             if (areaKind >= 0) {
@@ -230,26 +233,35 @@ class MapMaker(
             if (wayBox != null && !wayBox.touches(positions)) return@ways
             if (place >= 0 && useful.isEmpty()) tags = inheritedTags[place]
             if (tags !== ownTags) useful = Kinds.useful(tags)
-            addWay(found, tags, useful, positions, onTrail)
+            addWay(found, tags, useful, positions, onTrail, onFerrata)
         }
         return found
     }
 
     private fun isClosed(p: IntArray) = p.size > 6 && p[0] == p[p.size - 2] && p[1] == p[p.size - 1]
 
-    private fun addWay(found: Found, tags: Map<String, String>, useful: Map<String, String>, positions: IntArray, onTrail: Boolean) {
-        if (useful.isEmpty() && !onTrail || Kinds.isOutOfSight(tags)) return
+    private fun addWay(
+        found: Found, tags: Map<String, String>, useful: Map<String, String>, positions: IntArray, onTrail: Boolean, onFerrata: Boolean
+    ) {
+        if (useful.isEmpty() && !onTrail && !onFerrata || Kinds.isOutOfSight(tags)) return
         val closed = isClosed(positions)
         if (closed && Kinds.isSquare(tags)) {
             addSolid(found, Kinds.SQUARE, listOf(positions), emptyList())
             return
         }
         var kind = if (useful.isEmpty()) Kinds.OTHER else Kinds.ofWay(useful)
+        // The ways to and from a via ferrata may be in its relation too, but not as something that is just a path.
+        val hard = when {
+            onFerrata && (kind == Kinds.PATH || kind == Kinds.OTHER) -> Kinds.FERRATA
+            "highway" in useful -> Kinds.difficulty(tags)
+            else -> -1
+        }
+        if (hard >= 0) kind = hard // more important than being a marked trail
         if (kind in Kinds.ROAD_WIDTHS) {
             found.roads += Road(kind, positions, Kinds.roadWidth(kind, tags), tags["oneway"] == "yes")
             if (!onTrail) return
         }
-        if (onTrail) kind = Kinds.TRAIL
+        if (onTrail && hard < 0) kind = Kinds.TRAIL
         if (closed) addMiddle(found, Kinds.ofPoint(tags), positions)
         when {
             kind in Roads.BESIDE && tags["highway"] != "steps" -> found.roadside += kind to positions

@@ -164,6 +164,7 @@ class MapActivity : AppCompatActivity() {
             }
         }
         findViewById<View>(R.id.show_route).isEnabled = state.route != null
+        findViewById<View>(R.id.legend_unrated).visibility = if (state.maps.all { it.file.isRated }) View.GONE else View.VISIBLE
         showStatus()
     }
 

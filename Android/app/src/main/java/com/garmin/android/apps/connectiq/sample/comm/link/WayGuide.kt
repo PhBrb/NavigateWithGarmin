@@ -13,19 +13,23 @@ import kotlin.math.roundToInt
  * and draws the way. After a no there is no new question until the person has been back on the route.
  *
  * [tile] returns the map of a tile. [inBackground] runs the search, one at a time, so that the watch gets its map
- * and position meanwhile. Can be used on any thread.
+ * and position meanwhile. [isRated] tells whether the map of a tile knows difficult paths. Can be used on any thread.
  */
 class WayGuide(
     private val tile: (Int, Int) -> ByteArray?,
     private val texts: Texts,
     private val inBackground: (() -> Unit) -> Unit,
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
-    private val limits: WayBack.Limits = WayBack.Limits()
+    private val limits: WayBack.Limits = WayBack.Limits(),
+    private val isRated: (Int, Int) -> Boolean = { _, _ -> true }
 ) {
-    /** What the watch shows. Both numbers are metres. */
+    /**
+     * What the watch shows. All numbers are metres. [way] gets the length, how much of it is rated T4, and whether
+     * the map knows such ratings everywhere along the way.
+     */
     class Texts(
-        val question: (Double) -> String, val searching: String, val way: (Double) -> String, val none: String,
-        val onRoute: String
+        val question: (Double) -> String, val searching: String, val way: (Double, Double, Boolean) -> String,
+        val none: String, val dangerous: String, val onRoute: String
     )
 
     private var route: Route? = null
@@ -128,28 +132,37 @@ class WayGuide(
         farSince = null
         inBackground {
             val found = try {
-                WayBack(tile, limits, { isOutdated(number) }).find(here.lat, here.lon, route, progress).way
+                WayBack(tile, limits, { isOutdated(number) }).find(here.lat, here.lon, route, progress)
             } catch (e: OutOfMemoryError) {
                 null
             } catch (e: RuntimeException) { // a damaged map must not end the app
                 null
             }
-            onFound(number, found)
+            val way = found?.way
+            val text = when {
+                way != null -> texts.way(way.metres, way.alpineMetres, isRated(way.line))
+                found?.failure == WayBack.Failure.DANGEROUS -> texts.dangerous
+                else -> texts.none
+            }
+            onFound(number, way, text)
         }
     }
+
+    private fun isRated(line: List<Route.LatLon>) =
+        Tiles.cut(line.map { Tiles.project(it.lat, it.lon) }).all { isRated(it.x, it.y) }
 
     @Synchronized
     private fun isOutdated(number: Int) = number != search
 
     @Synchronized
-    private fun onFound(number: Int, found: WayBack.Way?) {
+    private fun onFound(number: Int, found: WayBack.Way?, text: String) {
         if (number != search) return
         searching = false
         if (found == null || found.line.size < 2) {
-            change(NONE, texts.none)
+            change(NONE, if (found == null) text else texts.none)
         } else {
             way = found.line
-            change(WAY, texts.way(found.metres))
+            change(WAY, text)
         }
     }
 

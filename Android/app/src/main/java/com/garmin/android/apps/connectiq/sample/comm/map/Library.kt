@@ -94,16 +94,26 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
     fun tile(x: Int, y: Int): ByteArray {
         val current = state
         val route = current.route?.tile(x, y) ?: ByteArray(0)
-        // Where maps overlap at a border, one of them may only have part of the tile.
-        val map = current.maps.mapNotNull {
+        val map = mapTile(current, x, y)?.second
+        return if (map == null) route else route + map
+    }
+
+    /** Whether the map of this tile knows difficult paths. Also true where there is no map. */
+    fun isRated(x: Int, y: Int) = mapTile(state, x, y)?.first?.file?.isRated ?: true
+
+    /** The best map of a tile, with its shapes. */
+    private fun mapTile(current: State, x: Int, y: Int): Pair<LoadedMap, ByteArray>? {
+        val found = current.maps.mapNotNull {
             try {
-                it.file.tile(x, y)
+                it.file.tile(x, y)?.let { shapes -> it to shapes }
             } catch (e: IOException) {
                 Log.w(TAG, "Cannot read ${it.fileName}", e)
                 null
             }
-        }.maxByOrNull { it.size }
-        return if (map == null) route else route + map
+        }
+        // An older map of the same place must not hide the difficult paths. Where maps overlap at a border, one of
+        // them may only have part of the tile.
+        return found.maxWithOrNull(compareBy({ it.first.file.isRated }, { it.second.size }))
     }
 
     private fun load() {

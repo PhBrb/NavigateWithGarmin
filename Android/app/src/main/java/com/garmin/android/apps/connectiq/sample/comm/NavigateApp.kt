@@ -83,9 +83,16 @@ class NavigateApp : Application() {
     val wayGuide by lazy {
         val texts = WayGuide.Texts(
             { getString(R.string.way_question, InfoPage.metres(it)) }, getString(R.string.way_searching),
-            { getString(R.string.way_found, InfoPage.metres(it)) }, getString(R.string.way_none), getString(R.string.way_on_route)
+            { metres, alpine, isRated ->
+                listOfNotNull(
+                    getString(R.string.way_found, InfoPage.metres(metres)),
+                    if (alpine > 0) getString(R.string.way_alpine, InfoPage.metres(maxOf(alpine, 10.0))) else null,
+                    if (isRated) null else getString(R.string.way_unrated)
+                ).joinToString("\n")
+            },
+            getString(R.string.way_none), getString(R.string.way_dangerous), getString(R.string.way_on_route)
         )
-        WayGuide(library::tile, texts, { searches.execute(it) })
+        WayGuide(library::tile, texts, { searches.execute(it) }, isRated = library::isRated)
     }
 
     private val main = Handler(Looper.getMainLooper())

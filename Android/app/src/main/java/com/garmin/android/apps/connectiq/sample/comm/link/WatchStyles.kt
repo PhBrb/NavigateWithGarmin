@@ -54,6 +54,10 @@ private class StyleTable(private val inMetres: Boolean, options: WatchOptions) {
         line(2, WAYS, 0xFFAA00, 3)          // marked trail
         line(3, WAYS, 0xFF5500)             // path
         line(4, WAYS, 0xAA5500)             // track
+        hard(Tiles.DIFFICULT, 0xFFFFFF)     // path rated T3
+        hard(Tiles.ALPINE, 0xFFFF00)        // T4
+        hard(Tiles.EXTREME, 0x000000)       // T5, T6
+        hard(Tiles.FERRATA, 0x000000)
         for (kind in listOf(5, 17, 18, 22)) road(kind, 0x787878)    // minor road
         area(23, ROADS, 0x787878)           // square
         for (kind in listOf(6, 19, 20)) road(kind, 0x9C8430)        // major road
@@ -119,6 +123,12 @@ private class StyleTable(private val inMetres: Boolean, options: WatchOptions) {
     }
 
     private fun line(kind: Int, layer: Int, color: Int, width: Int = 2) = add(kind, layer, LINE, color, width, emptyList())
+
+    /** Red edges. The [middle] is drawn after the planned route, so that it is seen there too. */
+    private fun hard(kind: Int, middle: Int) {
+        line(kind, WAYS, 0xFF0000, 6)
+        line(kind, TOP, middle, 2)
+    }
 
     private fun road(kind: Int, color: Int) {
         val width = Tiles.ROAD_WIDTHS.getValue(kind)

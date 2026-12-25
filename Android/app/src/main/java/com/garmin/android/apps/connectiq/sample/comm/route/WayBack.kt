@@ -17,6 +17,9 @@ import kotlin.math.sqrt
  * where one can change from one to another. So lines are connected where they cross, and where one of them ends at
  * another one. This also connects a bridge with what is below it, because the map does not know the difference.
  *
+ * Paths rated T5 or T6 and via ferratas are never used, T4 only if there is hardly another way, and T3 a little less
+ * than others. A path without a rating counts as a normal one, and so do all paths of maps from before the ratings.
+ *
  * [tile] returns the shapes of a tile, or null. [limits] keep the search from taking too long or too much memory,
  * and [isCancelled] ends it early.
  */
@@ -35,10 +38,14 @@ class WayBack(
         val nodes: Int = 400_000
     )
 
-    /** [line] leads from the position to the route, [metres] is its length and [joinsAt] the metres from the start of the route. */
-    class Way(val line: List<Route.LatLon>, val metres: Double, val joinsAt: Double)
+    /**
+     * [line] leads from the position to the route, [metres] is its length and [joinsAt] the metres from the start of
+     * the route. [alpineMetres] of it are rated T4. [cost] compares ways of the same search.
+     */
+    class Way(val line: List<Route.LatLon>, val metres: Double, val joinsAt: Double, val alpineMetres: Double, val cost: Double)
 
-    enum class Failure { TOO_FAR, NO_PATH_HERE, NOT_CONNECTED, LIMIT }
+    /** DANGEROUS: there would be a way, but only with T5, T6 or a via ferrata. */
+    enum class Failure { TOO_FAR, NO_PATH_HERE, NOT_CONNECTED, LIMIT, DANGEROUS }
 
     /** One of [way] and [failure] is null. */
     class Result(val way: Way?, val failure: Failure?)
@@ -46,6 +53,7 @@ class WayBack(
     private class LimitReached : Exception()
 
     private var deadline = 0L
+    private var hasDangers = false
 
     /**
      * [progress] is how far along the route the person has come, in metres, or null if this is not known. Then
@@ -64,22 +72,31 @@ class WayBack(
         val widest = widestMargin(scale, abs(along.x[closest]), abs(along.y[closest]))
         if (widest < SMALLEST_MARGIN) return Result(null, Failure.TOO_FAR)
         val margins = listOf(maxOf(SMALLEST_MARGIN, straight * 0.75), maxOf(1500.0, straight * 2)).map { minOf(it, widest) }
+        fun areaOf(margin: Double) = Area(
+            minOf(0.0, along.x[closest]) - margin, minOf(0.0, along.y[closest]) - margin,
+            maxOf(0.0, along.x[closest]) + margin, maxOf(0.0, along.y[closest]) + margin
+        )
         for (margin in margins.distinct()) {
-            val area = Area(
-                minOf(0.0, along.x[closest]) - margin, minOf(0.0, along.y[closest]) - margin,
-                maxOf(0.0, along.x[closest]) + margin, maxOf(0.0, along.y[closest]) + margin
-            )
             val result = try {
-                search(scale, area, along, reference)
+                search(scale, areaOf(margin), along, reference)
             } catch (e: LimitReached) {
                 return if (best.way != null) best else Result(null, Failure.LIMIT)
             }
             val old = best.way
-            if (old == null || result.way != null && result.way.metres < old.metres) best = result
+            if (old == null || result.way != null && result.way.cost < old.cost) best = result
+            if (result.failure == Failure.DANGEROUS) return result
             val way = best.way
-            if (way != null && way.metres < 2 * margin) break // a shorter one cannot leave the area
+            // A shorter one cannot leave the area, but one without T4 may.
+            if (way != null && way.metres < 2 * margin && way.alpineMetres == 0.0) break
         }
-        return best
+        if (best.way != null || !hasDangers) return best
+        // Tell apart whether there is no way at all.
+        return try {
+            val dangerous = search(scale, areaOf(margins.last()), along, reference, evenDangerous = true)
+            if (dangerous.way != null) Result(null, Failure.DANGEROUS) else best
+        } catch (e: LimitReached) {
+            best
+        }
     }
 
     /** How much can be added on all sides of [width] times [height] metres before there are too many tiles. */
@@ -95,9 +112,13 @@ class WayBack(
         return sqrt(half * half - (a * b - limits.tiles) / (p * q)) - half
     }
 
-    private fun search(scale: Scale, area: Area, along: RoutePoints, reference: Double): Result {
-        val lines = readLines(scale, area)
-        val network = Network(lines, ::check, limits.nodes)
+    private fun search(scale: Scale, area: Area, along: RoutePoints, reference: Double, evenDangerous: Boolean = false): Result {
+        val dangers = Lines()
+        val lines = readLines(scale, area, dangers, evenDangerous)
+        val network = Network(lines, dangers, ::check, limits.nodes)
+        if (dangers.starts.isNotEmpty()) hasDangers = true
+        // Leading somebody who is on such a path across country to another one would be no better.
+        if (network.isOnlyOnDanger()) return Result(null, Failure.DANGEROUS)
         val starts = network.start() ?: return Result(null, Failure.NO_PATH_HERE)
         val penalties = HashMap<Int, Pair<Double, Double>>() // node -> cost of joining the route there, and where that is
         for (i in along.x.indices) {
@@ -112,12 +133,14 @@ class WayBack(
             }
         }
         network.link()
-        val nodes = network.cheapest(starts, penalties) ?: return Result(null, Failure.NOT_CONNECTED)
+        val path = network.cheapest(starts, penalties) ?: return Result(null, Failure.NOT_CONNECTED)
+        val nodes = path.nodes
         val x = DoubleArray(nodes.size + 1) { if (it == 0) 0.0 else network.x[nodes[it - 1]] }
         val y = DoubleArray(nodes.size + 1) { if (it == 0) 0.0 else network.y[nodes[it - 1]] }
         val metres = (1 until x.size).sumOf { hypot(x[it] - x[it - 1], y[it] - y[it - 1]) }
         val points = x.indices.map { scale.latLon(x[it], y[it]) }
-        return Result(Way(Route.simplify(points, TOLERANCE), metres, penalties.getValue(nodes.last()).second), null)
+        val joinsAt = penalties.getValue(nodes.last()).second
+        return Result(Way(Route.simplify(points, TOLERANCE), metres, joinsAt, path.alpineMetres, path.cost), null)
     }
 
     private fun check() {
@@ -190,18 +213,21 @@ class WayBack(
         val factors = ArrayList<Double>()
     }
 
-    private fun readLines(scale: Scale, area: Area): Lines {
+    /** Puts what must not be used into [dangers], unless [evenDangerous]. */
+    private fun readLines(scale: Scale, area: Area, dangers: Lines, evenDangerous: Boolean): Lines {
         val columns = floor(area.west / scale.tileWidth + scale.origin.x).toInt()..floor(area.east / scale.tileWidth + scale.origin.x).toInt()
         val rows = floor(area.north / scale.tileHeight + scale.origin.y).toInt()..floor(area.south / scale.tileHeight + scale.origin.y).toInt()
         if (columns.count().toLong() * rows.count() > limits.tiles) throw LimitReached()
-        val lines = Lines()
+        val usable = Lines()
         // In the order of the blocks of the map file, so that each of them is unpacked only once.
         val places = columns.flatMap { tx -> rows.map { ty -> tx to ty } }.sortedWith(compareBy({ it.first shr 4 }, { it.second shr 4 }))
         for ((tx, ty) in places) {
             check()
             val shapes = tile(tx, ty) ?: continue
             Tiles.forEachShape(shapes) { kind, start, count ->
-                val factor = FACTORS[kind]
+                val isDanger = kind == Tiles.EXTREME || kind == Tiles.FERRATA
+                val factor = if (isDanger) ALPINE_FACTOR else FACTORS[kind]
+                val lines = if (isDanger && !evenDangerous) dangers else usable
                 if (factor > 0 && count > 1) {
                     lines.starts += lines.x.size
                     lines.factors += factor
@@ -209,9 +235,9 @@ class WayBack(
                     if (kind == SQUARE) addPoint(lines, scale, tx, ty, shapes, start)
                 }
             }
-            if (lines.x.size > limits.segments) throw LimitReached()
+            if (usable.x.size + dangers.x.size > limits.segments) throw LimitReached()
         }
-        return lines
+        return usable
     }
 
     private fun addPoint(lines: Lines, scale: Scale, tx: Int, ty: Int, shapes: ByteArray, at: Int) {
@@ -243,7 +269,7 @@ class WayBack(
     }
 
     /** The lines as nodes with connections. First everything adds its nodes to the segments, then [link] connects them. */
-    private class Network(lines: Lines, private val check: () -> Unit, private val maxNodes: Int) {
+    private class Network(lines: Lines, private val dangers: Lines, private val check: () -> Unit, private val maxNodes: Int) {
         val x = Doubles()
         val y = Doubles()
 
@@ -263,6 +289,7 @@ class WayBack(
         private var firstEdge = IntArray(0)
         private val edgeTo = Ints()
         private val edgeCost = Doubles()
+        private val edgeAlpine = Doubles() // metres rated T4
         private val edgeNext = Ints()
         private val gaps = ArrayList<IntArray>()
 
@@ -313,7 +340,8 @@ class WayBack(
                     found = true
                 }
                 // Paths beside a road are part of it and left out, so a path may end some metres before the road.
-                if (!found && uses[node] == 1) {
+                // Where a dangerous path goes on, the next line is not that gap.
+                if (!found && uses[node] == 1 && distanceToDanger(x[node], y[node]) > TOUCHING) {
                     var best = -1
                     var bestAt = 0.0
                     var bestDistance = Double.MAX_VALUE
@@ -327,6 +355,30 @@ class WayBack(
                     if (best >= 0) connect(node, best, bestAt)
                 }
             }
+        }
+
+        private fun distanceToDanger(px: Double, py: Double): Double {
+            var least = Double.MAX_VALUE
+            for (number in dangers.starts.indices) {
+                val last = if (number + 1 < dangers.starts.size) dangers.starts[number + 1] else dangers.x.size
+                for (i in dangers.starts[number] + 1 until last) {
+                    val dx = dangers.x[i] - dangers.x[i - 1]
+                    val dy = dangers.y[i] - dangers.y[i - 1]
+                    val square = dx * dx + dy * dy
+                    val t = if (square == 0.0) 0.0 else (((px - dangers.x[i - 1]) * dx + (py - dangers.y[i - 1]) * dy) / square).coerceIn(0.0, 1.0)
+                    least = minOf(least, hypot(dangers.x[i - 1] + t * dx - px, dangers.y[i - 1] + t * dy - py))
+                }
+            }
+            return least
+        }
+
+        /** Whether the position is on a dangerous path and clearly not on another one. */
+        fun isOnlyOnDanger(): Boolean {
+            val danger = distanceToDanger(0.0, 0.0)
+            if (danger > ON_DANGER) return false
+            var other = false
+            near(0.0, 0.0, danger + POSITION_ERROR) { _, _, _ -> other = true }
+            return !other
         }
 
         private fun ax(s: Int) = x[from[s]]
@@ -475,21 +527,26 @@ class WayBack(
             if (a == b) return
             val dx = x[a] - x[b]
             val dy = y[a] - y[b]
-            val cost = sqrt(dx * dx + dy * dy) * factor
+            val length = sqrt(dx * dx + dy * dy)
+            val cost = length * factor
             for ((start, end) in arrayOf(a to b, b to a)) {
                 edgeTo.add(end)
                 edgeCost.add(cost)
+                edgeAlpine.add(if (factor == ALPINE_FACTOR) length else 0.0)
                 edgeNext.add(firstEdge[start])
                 firstEdge[start] = edgeTo.size - 1
             }
         }
 
+        class Path(val nodes: List<Int>, val cost: Double, val alpineMetres: Double)
+
         private class Reached(val cost: Double, val node: Int)
 
         /** Dijkstra from [starts] to the node where the way and the cost of joining the route there are the least. */
-        fun cheapest(starts: Map<Int, Double>, joining: Map<Int, Pair<Double, Double>>): List<Int>? {
+        fun cheapest(starts: Map<Int, Double>, joining: Map<Int, Pair<Double, Double>>): Path? {
             val costs = DoubleArray(x.size) { Double.MAX_VALUE }
             val previous = IntArray(x.size) { -1 }
+            val alpine = DoubleArray(x.size)
             val queue = PriorityQueue<Reached>(compareBy { it.cost })
             for ((node, cost) in starts) {
                 costs[node] = cost
@@ -515,13 +572,15 @@ class WayBack(
                     if (cost < costs[node]) {
                         costs[node] = cost
                         previous[node] = next.node
+                        alpine[node] = alpine[next.node] + edgeAlpine[edge]
                         queue += Reached(cost, node)
                     }
                     edge = edgeNext[edge]
                 }
             }
             if (best < 0) return null
-            return generateSequence(best) { node -> previous[node].takeIf { it >= 0 } }.toList().asReversed()
+            val nodes = generateSequence(best) { node -> previous[node].takeIf { it >= 0 } }.toList().asReversed()
+            return Path(nodes, bestCost, alpine[best])
         }
     }
 
@@ -538,8 +597,10 @@ class WayBack(
         private const val BEFORE_ROAD = 14.0
         private const val TO_PATH = 250.0       // the farthest path one can start on
         private const val POSITION_ERROR = 15.0
+        private const val ON_DANGER = 25.0
 
         private const val OFF_PATH = 3.0        // a metre without a path costs as much as three on one
+        private const val ALPINE_FACTOR = 10.0  // T4: rather ten times as far on other paths
         private const val AGAIN = 0.9           // walking a part of the route twice, which must not cost more than a path beside it
         private const val SKIPPED = 0.25        // leaving out a part of the route
 
@@ -547,6 +608,8 @@ class WayBack(
         private val FACTORS = DoubleArray(256).also {
             for (kind in listOf(2, 3, 4)) it[kind] = 1.0
             for (kind in listOf(5, 16, 17, 18, SQUARE)) it[kind] = 1.1
+            it[Tiles.DIFFICULT] = 1.3
+            it[Tiles.ALPINE] = ALPINE_FACTOR
             it[22] = 1.5
             it[6] = 2.0
             it[19] = 4.0
