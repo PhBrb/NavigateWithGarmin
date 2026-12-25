@@ -1,0 +1,12 @@
+package com.garmin.android.apps.connectiq.sample.comm.link
+
+/** Where the watch gets its position from. The order is part of the protocol. */
+enum class PositionSource { WATCH, PHONE, BOTH }
+
+/** What the user can choose for the watch. It travels with the styles. */
+data class WatchOptions(
+    val source: PositionSource = PositionSource.WATCH,
+
+    /** Marks where the compass of the watch sees north, for checking the compass. */
+    val compassNorth: Boolean = false
+)

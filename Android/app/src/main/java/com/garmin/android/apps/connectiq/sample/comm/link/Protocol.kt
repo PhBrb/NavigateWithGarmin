@@ -1,0 +1,94 @@
+package com.garmin.android.apps.connectiq.sample.comm.link
+
+import com.garmin.android.apps.connectiq.sample.comm.map.Tiles
+
+/** The messages between phone and watch, described in docs/FORMATS.md. */
+object Protocol {
+    /**
+     * Version 1 of the watch app has its own styles and cannot read the buildings, so it gets none.
+     * Version 2 cannot draw lines whose width is given in metres. Version 3 cannot use the phone's position.
+     */
+    private const val VERSION = 4
+    private const val MAX_TILES = 16
+
+    /** Tile bytes per message. A message always carries at least one tile. */
+    private const val MESSAGE_BYTES = 3000
+    private const val TILE_BYTES = 4000
+
+    /** [level] 0 asks for everything. [position] is where the watch is, in tiles, once it knows. */
+    class Request(
+        val version: Int,
+        val dataId: Int,
+        val level: Int,
+        val position: Tiles.Point?,
+        val tiles: List<Pair<Int, Int>>
+    )
+
+    /**
+     * Understands a message from the watch, or returns null if it is not a valid request.
+     * A request without tiles only asks whether the data is still current.
+     */
+    fun parseRequest(message: List<*>?): Request? {
+        // The SDK wraps the transmitted array in another list.
+        val fields = (message?.singleOrNull() as? List<*>) ?: message ?: return null
+        if (fields.size < 4 || fields[0] != "q") return null
+        val numbers = fields.drop(1).map { (it as? Number)?.toInt() ?: return null }
+        val version = numbers[0]
+        val header = if (version == 1) 3 else 5
+        if (version !in 1..VERSION || numbers.size < header) return null
+        val tiles = numbers.drop(header).chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }
+        if (tiles.any { (x, y) -> x !in 0 until 360 * Tiles.PER_DEGREE || y !in 0 until 180 * Tiles.PER_DEGREE }) return null
+        val level = if (version == 1) 1 - numbers[2] else numbers[2]
+        val position = if (version == 1 || numbers[3] < 0) null else Tiles.Point(numbers[3] / 256.0, numbers[4] / 256.0)
+        return Request(version, numbers[1], level, position, tiles.take(MAX_TILES))
+    }
+
+    /** Joins the state of route and maps with the styles, so that the watch notices when any of them changes. */
+    fun dataId(libraryId: Int, options: WatchOptions = WatchOptions()) =
+        ((31 * libraryId + WatchStyles.bytes(options = options).contentHashCode()) and 0x3fffffff).coerceAtLeast(1)
+
+    /** The styles if the watch does not have the current data yet, otherwise the tiles. */
+    fun answer(
+        dataId: Int,
+        request: Request,
+        tile: (Int, Int) -> ByteArray,
+        encode: (ByteArray) -> String,
+        options: WatchOptions = WatchOptions()
+    ): List<Any> = if (request.version > 1 && request.dataId != dataId) {
+        val usable = if (canUsePhonePosition(request)) options else options.copy(source = PositionSource.WATCH)
+        listOf("s", dataId, encode(WatchStyles.bytes(inMetres = request.version > 2, usable)))
+    } else {
+        tilesMessage(dataId, request, tile, encode)
+    }
+
+    /**
+     * Answers with as many of the requested tiles as fit. The watch asks again for the rest.
+     * [tile] returns the shapes of a tile, [encode] is Base64.
+     */
+    private fun tilesMessage(
+        dataId: Int,
+        request: Request,
+        tile: (Int, Int) -> ByteArray,
+        encode: (ByteArray) -> String
+    ): List<Any> {
+        val message = mutableListOf<Any>("t", dataId, if (request.version == 1) 1 - request.level else request.level)
+        var used = 0
+        for ((x, y) in request.tiles) {
+            val shapes = Tiles.select(tile(x, y), request.level == 0, TILE_BYTES, buildings = request.version > 1)
+            if (used > 0 && used + shapes.size > MESSAGE_BYTES) break
+            used += shapes.size
+            message += x
+            message += y
+            message += encode(shapes)
+        }
+        return message
+    }
+
+    fun canUsePhonePosition(request: Request) = request.version > 3
+
+    /** Brings the position to a watch that asks by message. In answers to web requests it has a place of its own. */
+    fun positionMessage(fields: List<Int>): List<Any> = listOf("p") + fields
+
+    /** Tells the watch which data the phone has, so that it drops tiles of an older route or map. */
+    fun dataMessage(dataId: Int): List<Any> = listOf("r", dataId)
+}

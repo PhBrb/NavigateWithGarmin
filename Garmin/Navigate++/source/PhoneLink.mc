@@ -1,0 +1,354 @@
+import Toybox.Attention;
+import Toybox.Communications;
+import Toybox.Lang;
+import Toybox.Math;
+import Toybox.PersistedContent;
+import Toybox.StringUtil;
+import Toybox.System;
+
+// Asks the phone for missing tiles, one request at a time. Because the watch asks for exactly what
+// it lacks, a lost message needs no special handling: the tile is simply still missing next time.
+//
+// There are two ways to ask, a web request to the phone app and a message. Which of them works depends
+// on the version of Garmin Connect, so the link tries both until one has worked and then stays with it.
+//
+// The first answer brings the styles. Without them the watch does not know how to draw a map.
+class PhoneLink {
+    private const PROTOCOL = 4;
+    private const URL = "http://127.0.0.1:28517/tiles";
+    private const MAX_TILES = 12;
+    private const IDLE_SECONDS = 30;        // between questions while the screen is off
+    private const TIMEOUT_MS = 20000;
+    private const RETRY_MS = 1000;          // doubles with every failure in a row
+    private const MAX_RETRY_MS = 8000;
+    private const FAILURES_TO_REPORT = 2;   // a single failure is nothing to worry the user with
+    private const FAILURES_TO_CHANGE = 4;   // before giving up on a way that has worked
+
+    private var _cache as TileCache;
+    private var _onTile as Method(tile as Tile?) as Void;
+    private var _onPosition as Method(data as Array) as Void;
+    private var _isIdle as Boolean = false;
+    private var _dataId as Number = 0;      // 0: ask for the styles
+    private var _waiting as Boolean = false;
+    private var _useWeb as Boolean = true;
+    private var _hasWorked as Boolean = false;      // the way in use
+    private var _failures as Number = 0;            // in a row
+    private var _tilesPerRequest as Number = MAX_TILES;
+    private var _notBefore as Number;       // while waiting this is the timeout
+    private var _nextCheck as Number;
+    private var _x as Double = 0.0d;
+    private var _y as Double = 0.0d;
+    private var _reachX as Double = 0.0d;
+    private var _reachY as Double = 0.0d;
+    private var _visible as Double = 0.0d;
+    private var _level as Number = 0;
+
+    var styles as StyleSheet?;
+    private var _styleBytes as ByteArray?;
+
+    // A text from the phone and the time until which it is shown.
+    private var _notice as String?;
+    private var _noticeEnd as Number = 0;
+
+    // True after the phone has answered and until several requests stay without an answer.
+    var connected as Boolean = false;
+    var error as Number?;                   // of the last failure, a code of Toybox.Communications
+    var loading as Boolean = false;         // also true for tiles that are only loaded ahead
+    var loadingVisible as Boolean = false;
+
+    function initialize(cache as TileCache, onTile as Method(tile as Tile?) as Void,
+            onPosition as Method(data as Array) as Void) {
+        _cache = cache;
+        _onPosition = onPosition;
+        _onTile = onTile;
+        _notBefore = System.getTimer();
+        _nextCheck = _notBefore;
+        Communications.registerForPhoneAppMessages(method(:onPhone) as Communications.PhoneMessageCallback);
+    }
+
+    function notice() as String? {
+        return _notice != null && System.getTimer() - _noticeEnd < 0 ? _notice : null;
+    }
+
+    // Call regularly. The position and the reach around it are in tiles. Without a position this only
+    // gets the styles.
+    function update(located as Boolean, x as Double, y as Double, reachX as Double, reachY as Double,
+            visible as Double, level as Number) as Void {
+        _x = x;
+        _y = y;
+        _reachX = reachX;
+        _reachY = reachY;
+        _visible = visible;
+        _level = level;
+        var now = System.getTimer();
+        if (now - _notBefore < 0) {
+            return;
+        }
+        if (_waiting) {
+            onFailure(Communications.BLE_CONNECTION_UNAVAILABLE);
+            return;
+        }
+        var styles = self.styles;
+        var missing = [] as Array<Number>;
+        loadingVisible = false;
+        if (located && _dataId != 0) {
+            missing = findMissing(reachX, reachY, level);
+        }
+        loading = missing.size() > 0;
+        if (!loading && _dataId != 0 && now - _nextCheck < 0) {
+            return;
+        }
+        // As a message, a question without tiles gets no answer when nothing is new. To find out whether
+        // messages work, ask for a tile again.
+        if (!loading && located && _dataId != 0 && !_useWeb && !_hasWorked) {
+            missing = [Math.floor(x).toNumber(), Math.floor(y).toNumber()] as Array<Number>;
+            level = 0;              // so that it does not replace a tile with more in it
+        }
+        // Without tiles this only asks whether the route, the maps and the styles are still the same.
+        // The phone does not need the position for the tiles, but may use it for texts.
+        var numbers = [PROTOCOL, _dataId, level,
+            located ? (x * 256).toNumber() : -1, located ? (y * 256).toNumber() : -1] as Array<Number>;
+        numbers.addAll(missing);
+        if (loading || _dataId == 0 || _useWeb || !_hasWorked) {
+            _waiting = true;
+            _notBefore = now + TIMEOUT_MS;
+        }
+        var pause = styles == null ? 60 : styles.checkSeconds;
+        _nextCheck = now + (_isIdle && pause < IDLE_SECONDS ? IDLE_SECONDS : pause) * 1000;
+        if (_useWeb) {
+            var query = numbers[0].toString();
+            for (var i = 1; i < numbers.size(); i++) {
+                query += "," + numbers[i];
+            }
+            Communications.makeWebRequest(URL, { "q" => query }, {
+                :method => Communications.HTTP_REQUEST_METHOD_GET,
+                :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+            }, method(:onWeb));
+        } else {
+            var message = ["q"] as Array<Communications.TransmitType>;
+            message.addAll(numbers);
+            Communications.transmit(message, null, new SendListener(method(:onSendFailed)));
+        }
+    }
+
+    // The nearest missing tiles as x, y, x, y, ...
+    private function findMissing(reachX as Double, reachY as Double, level as Number) as Array<Number> {
+        var found = [] as Array<Number>;
+        var distances = [] as Array<Double>;
+        var lastX = Math.floor(_x + reachX).toNumber();
+        var lastY = Math.floor(_y + reachY).toNumber();
+        for (var ty = Math.floor(_y - reachY).toNumber(); ty <= lastY; ty++) {
+            for (var tx = Math.floor(_x - reachX).toNumber(); tx <= lastX; tx++) {
+                if (_cache.covers(tx, ty, level)) {
+                    continue;
+                }
+                if (tx + 1 > _x - reachX * _visible && tx < _x + reachX * _visible
+                        && ty + 1 > _y - reachY * _visible && ty < _y + reachY * _visible) {
+                    loadingVisible = true;
+                }
+                var dx = tx + 0.5 - _x;
+                var dy = ty + 0.5 - _y;
+                var d = dx * dx + dy * dy;
+                var i = distances.size();
+                if (i == _tilesPerRequest) {
+                    if (d >= distances[i - 1]) {
+                        continue;
+                    }
+                    i--;
+                } else {
+                    distances.add(d);
+                    found.addAll([tx, ty] as Array<Number>);
+                }
+                while (i > 0 && distances[i - 1] > d) {
+                    distances[i] = distances[i - 1];
+                    found[2 * i] = found[2 * i - 2];
+                    found[2 * i + 1] = found[2 * i - 1];
+                    i--;
+                }
+                distances[i] = d;
+                found[2 * i] = tx;
+                found[2 * i + 1] = ty;
+            }
+        }
+        return found;
+    }
+
+    // Adds what this knows, or returns false if the phone has not answered yet.
+    function saveTo(state as SavedState) as Boolean {
+        var bytes = _styleBytes;
+        if (bytes == null || _dataId == 0) {
+            return false;
+        }
+        state.styles = bytes;
+        state.dataId = _dataId;
+        state.useWeb = _useWeb;
+        return true;
+    }
+
+    // If the phone has other data by now, its first answer replaces all this.
+    function restore(state as SavedState) as Void {
+        try {
+            styles = new StyleSheet(state.styles);
+        } catch (e) {
+            return;
+        }
+        _styleBytes = state.styles;
+        _dataId = state.dataId;
+        _useWeb = state.useWeb;
+        _hasWorked = true;
+        for (var i = 0; i < state.tiles.size(); i++) {
+            _cache.put(state.tiles[i], _x, _y);
+        }
+    }
+
+    // Call when the app is on the screen again. Meanwhile the clock stood still and answers may have got
+    // lost, which says nothing about the phone.
+    function resume() as Void {
+        _waiting = false;
+        _failures = 0;
+        _notBefore = System.getTimer();
+    }
+
+    // While the screen is off, there is no hurry to get the position from the phone.
+    function setIdle(isIdle as Boolean) as Void {
+        _isIdle = isIdle;
+        if (!isIdle) {
+            _nextCheck = System.getTimer();
+        }
+    }
+
+    function onSendFailed() as Void {
+        if (!_waiting) {
+            return;     // the answer has come, or none was expected
+        }
+        onFailure(Communications.UNKNOWN_ERROR);
+    }
+
+    private function onFailure(code as Number) as Void {
+        System.println("No answer: " + code + (_useWeb ? " web" : " message"));
+        error = code;
+        _waiting = false;
+        _failures++;
+        if (_failures >= FAILURES_TO_REPORT) {
+            connected = false;
+        }
+        if (code == Communications.NETWORK_RESPONSE_TOO_LARGE || code == Communications.NETWORK_RESPONSE_OUT_OF_MEMORY) {
+            _tilesPerRequest = _tilesPerRequest > 1 ? _tilesPerRequest / 2 : 1;
+        }
+        var pause = RETRY_MS;
+        for (var i = 1; i < _failures && pause < MAX_RETRY_MS; i++) {
+            pause *= 2;
+        }
+        if (!_hasWorked || _failures >= FAILURES_TO_CHANGE) {
+            _useWeb = !_useWeb;
+            _hasWorked = false;
+        }
+        _notBefore = System.getTimer() + pause;
+        _nextCheck = _notBefore;    // try again even if no tiles are missing
+    }
+
+    private function onAnswer() as Void {
+        connected = true;
+        error = null;
+        _failures = 0;
+        _hasWorked = true;
+    }
+
+    function onWeb(code as Number, data as Dictionary or String or PersistedContent.Iterator or Null) as Void {
+        if (code == 200 && data instanceof Dictionary && data["m"] instanceof Array) {
+            receive(data["m"] as Array);
+            if (data["p"] instanceof Array) {
+                _onPosition.invoke(data["p"] as Array);
+            }
+        } else {
+            onFailure(code);
+        }
+    }
+
+    function onPhone(message as Communications.PhoneAppMessage) as Void {
+        receive(message.data as Array);
+    }
+
+    private function receive(data as Array) as Void {
+        try {
+            read(data);
+        } catch (e) {
+            // A damaged message is as good as a lost one.
+            System.println("Ignored message: " + e.getErrorMessage());
+        }
+    }
+
+    private function read(data as Array) as Void {
+        var type = data[0] as String;
+        if (type.equals("m")) {
+            _notice = data[1] as String;
+            _noticeEnd = System.getTimer() + (data[2] as Number) * 1000;
+            if ((data[3] as Number) == 1) {
+                Attention.vibrate([new Attention.VibeProfile(75, 500)] as Array<Attention.VibeProfile>);
+            }
+            connected = true;
+            return;
+        }
+        if (type.equals("p")) {
+            onAnswer();
+            _onPosition.invoke(data.slice(1, null));
+            return;
+        }
+        var dataId = data[1] as Number;
+        if (type.equals("s")) {
+            var bytes = decode(data[2] as String);
+            styles = new StyleSheet(bytes);
+            _styleBytes = bytes;
+            _dataId = dataId;
+            _cache.clear();
+            _onTile.invoke(null);
+        } else if (type.equals("t")) {
+            if (dataId == _dataId) {
+                for (var i = 3; i + 2 < data.size(); i += 3) {
+                    var text = data[i + 2] as String;
+                    var tile = new Tile(data[i] as Number, data[i + 1] as Number, data[2] as Number,
+                        text.length() > 0 ? decode(text) : null);
+                    _cache.put(tile, _x, _y);
+                    _onTile.invoke(tile);
+                }
+            } else {
+                _dataId = 0;
+            }
+        } else if (type.equals("r")) {
+            // The phone sends this by itself, so it does not tell whether the watch reaches the phone.
+            connected = true;
+            if (dataId != _dataId) {
+                _dataId = 0;
+            }
+            return;
+        } else {
+            return;
+        }
+        onAnswer();
+        _waiting = false;
+        _notBefore = System.getTimer();
+        if (type.equals("t") && loading) {      // ask for the next tiles at once
+            update(true, _x, _y, _reachX, _reachY, _visible, _level);
+        }
+    }
+
+    private function decode(text as String) as ByteArray {
+        return StringUtil.convertEncodedString(text, {
+            :fromRepresentation => StringUtil.REPRESENTATION_STRING_BASE64,
+            :toRepresentation => StringUtil.REPRESENTATION_BYTE_ARRAY
+        }) as ByteArray;
+    }
+}
+
+class SendListener extends Communications.ConnectionListener {
+    private var _onFailure as Method() as Void;
+
+    function initialize(onFailure as Method() as Void) {
+        ConnectionListener.initialize();
+        _onFailure = onFailure;
+    }
+
+    function onError() as Void {
+        _onFailure.invoke();
+    }
+}

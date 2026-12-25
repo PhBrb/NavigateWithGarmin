@@ -1,0 +1,83 @@
+# Gradle files
+Android/.gradle
+Android/local.properties
+
+# IDE files
+Android/.idea/
+Android/.idea/workspace.xml
+Android/.idea/libraries
+
+# Build outputs
+Android/build/
+Android/app/build/
+
+# Built application files
+*.apk
+*.ap_
+
+# Files for the dex VM
+*.dex
+
+# Java class files
+*.class
+
+# Generated files
+Android/bin/
+Android/gen/
+
+# Local configuration file
+Android/local.properties
+
+# OS-specific files
+Thumbs.db
+.DS_Store
+
+# Eclipse project files
+.classpath
+.project
+
+# NDK build artifacts
+Android/obj/
+
+
+
+
+# Build artifacts
+Garmin/Navigate++/*.iq
+Garmin/Navigate++/*.prg
+Garmin/Navigate++/*.barrel
+Garmin/Navigate++/*.tmp
+Garmin/Navigate++/*.bak
+
+# Build directories
+Garmin/Navigate++/bin/
+Garmin/Navigate++/build/
+Garmin/Navigate++/output/
+
+# OS-specific files
+Garmin/Navigate++/.DS_Store
+Garmin/Navigate++/Thumbs.db
+
+# Logs
+Garmin/Navigate++/*.log
+
+# Unit test output
+Garmin/Navigate++/test-output/
+Garmin/Navigate++/*.testresult
+
+# CI/CD artifacts
+Garmin/Navigate++/coverage/
+Garmin/Navigate++/dist/
+Garmin/Navigate++/target/
+
+# Backup and temp files
+Garmin/Navigate++/*~
+Garmin/Navigate++/*.swp
+Garmin/Navigate++/*.swo
+
+# Python
+__pycache__/
+
+# Prepared maps
+*.nwgmap
+!Android/app/src/test/resources/*.nwgmap

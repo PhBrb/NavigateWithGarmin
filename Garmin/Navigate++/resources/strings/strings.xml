@@ -1,0 +1,6 @@
+<strings>
+    <string id="AppName">Navigate++</string>
+    <string id="WaitingForGps">Waiting for GPS</string>
+    <string id="WaitingForPhone">Waiting for phone</string>
+    <string id="LoadingMap">Loading map</string>
+</strings>

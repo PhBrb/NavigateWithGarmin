@@ -1,0 +1,441 @@
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.Math;
+import Toybox.Position;
+import Toybox.Sensor;
+import Toybox.System;
+import Toybox.Timer;
+import Toybox.WatchUi;
+
+class NavigateView extends WatchUi.View {
+    private const LOAD_AHEAD_METRES = 700.0;
+    private const TICK_MS = 250;            // for turning; everything else happens once a second
+    private const TICKS_PER_SECOND = 4;
+    private const SAVED_TILES = 40;
+    private const SAVED_BYTES = 80000;
+    private const MAX_DRIFT = 30.0;         // pixels, half of what the larger picture allows
+
+    var locator as Locator;
+
+    private var _cache as TileCache;
+    private var _link as PhoneLink;
+    private var _renderer as MapRenderer?;
+    private var _clock as Timer.Timer;
+    private var _drawing as Timer.Timer;
+    private var _isDrawing as Boolean = false;
+    private var _ticks as Number = 0;
+    private var _redraw as Boolean = true;
+
+    private var _x as Double = 0.0d;        // position in tiles
+    private var _y as Double = 0.0d;
+    private var _tileWidth as Float = 1.0;  // metres from east to west
+    private var _located as Boolean = false;
+    private var _accuracy as Number = Position.QUALITY_NOT_AVAILABLE;
+    private var _positionTime as Number = 0;
+    private var _screen as Number = 0;
+    private var _direction as Direction;
+    private var _hasTurned as Boolean = false;
+    private var _isScreenOff as Boolean = false;
+    private var _zoom as Number = 0;
+    private var _styles as StyleSheet?;     // from the phone, there is no map without it
+    private var _northUp as Boolean = false;
+
+    // What the screen shows. It is only refreshed when this changes.
+    private var _shownX as Double = 0.0d;
+    private var _shownY as Double = 0.0d;
+    private var _shownStatus as String?;
+    private var _shownReading as Float?;
+    private var _shownNotice as String?;
+
+    private var _waitingForGps as String;
+    private var _waitingForPhone as String;
+    private var _loadingMap as String;
+
+    function initialize() {
+        View.initialize();
+        locator = new Locator(method(:setPosition));
+        _direction = new Direction();
+        _cache = new TileCache();
+        _link = new PhoneLink(_cache, method(:onTile), locator.method(:onPhoneFix));
+        _waitingForGps = WatchUi.loadResource(Rez.Strings.WaitingForGps) as String;
+        _waitingForPhone = WatchUi.loadResource(Rez.Strings.WaitingForPhone) as String;
+        _loadingMap = WatchUi.loadResource(Rez.Strings.LoadingMap) as String;
+        _clock = new Timer.Timer();
+        _drawing = new Timer.Timer();
+    }
+
+    function save() as Void {
+        var state = new SavedState();
+        if (_located && _link.saveTo(state)) {
+            state.lat = 90.0d - _y / Shapes.TILES_PER_DEGREE;
+            state.lon = _x / Shapes.TILES_PER_DEGREE - 180.0d;
+            state.zoom = _zoom;
+            state.northUp = _northUp;
+            state.tiles = _cache.nearest(_x, _y, SAVED_TILES, SAVED_BYTES);
+            state.save();
+        }
+    }
+
+    // Shows what the app showed when it was closed. The arrow is grey until there is a new position.
+    // Returns when that was, in seconds, or 0.
+    function restore() as Number {
+        var state = new SavedState();
+        if (!state.load()) {
+            return 0;
+        }
+        setPosition(state.lat, state.lon, Position.QUALITY_NOT_AVAILABLE, null, null);
+        _link.restore(state);
+        takeStyles();
+        var styles = _styles;
+        if (styles != null && state.zoom < styles.metresPerPixel.size()) {
+            _zoom = state.zoom;
+        }
+        _northUp = state.northUp;
+        return state.time;
+    }
+
+    function onLayout(dc as Dc) as Void {
+        _screen = dc.getWidth();
+        _renderer = new MapRenderer(_cache, _screen);
+    }
+
+    function onShow() as Void {
+        _link.resume();
+        // Without a listener the watch may keep returning the same old compass reading.
+        Sensor.enableSensorEvents(method(:onSensor));
+        _direction.onCompass(Sensor.getInfo().heading);
+        _direction.jump();
+        _clock.start(method(:onTick), TICK_MS, true);
+    }
+
+    function onHide() as Void {
+        stop();
+    }
+
+    function onSensor(info as Sensor.Info) as Void {
+        _direction.onCompass(info.heading);
+    }
+
+    function stop() as Void {
+        Sensor.enableSensorEvents(null);
+        _clock.stop();
+        _drawing.stop();
+        _isDrawing = false;
+        _redraw = true;
+    }
+
+    function setPosition(lat as Double, lon as Double, accuracy as Number, speed as Float?, course as Float?) as Void {
+        _x = (lon + 180.0d) * Shapes.TILES_PER_DEGREE;
+        _y = (90.0d - lat) * Shapes.TILES_PER_DEGREE;
+        _tileWidth = (Shapes.TILE_METRES * Math.cos(Math.toRadians(lat))).toFloat();
+        _accuracy = accuracy;
+        _positionTime = System.getTimer();
+        _direction.onPosition(speed, course, _x, _y, _tileWidth);
+        _located = true;
+    }
+
+    function zoomBy(steps as Number) as Void {
+        var styles = _styles;
+        var zoom = _zoom + steps;
+        if (styles != null && zoom >= 0 && zoom < styles.metresPerPixel.size()) {
+            _zoom = zoom;
+            _redraw = true;
+            onClock();
+            WatchUi.requestUpdate();
+        }
+    }
+
+    function toggleNorthUp() as Void {
+        _northUp = !_northUp;
+        WatchUi.requestUpdate();
+    }
+
+    // A tile arrived, or all tiles were dropped (null). Tiles loaded ahead do not change the picture.
+    function onTile(tile as Tile?) as Void {
+        var renderer = _renderer;
+        if (tile == null) {
+            takeStyles();
+            _redraw = true;
+        } else if (tile.data != null && !_redraw && renderer != null && renderer.covers(tile.x, tile.y)) {
+            renderer.add(tile);
+            draw();
+        }
+    }
+
+    private function metresPerPixel() as Float {
+        var styles = _styles;
+        return styles == null ? 1.0 : styles.metresPerPixel[_zoom];
+    }
+
+    private function scaleX() as Float {
+        return _tileWidth / metresPerPixel();
+    }
+
+    private function scaleY() as Float {
+        return Shapes.TILE_METRES / metresPerPixel();
+    }
+
+    // Keeps the zoom when the phone sends its styles again.
+    private function takeStyles() as Void {
+        var styles = _link.styles;
+        if (styles != null && styles != _styles) {
+            if (_styles == null || _zoom >= styles.metresPerPixel.size()) {
+                _zoom = styles.startZoom;
+            }
+            _styles = styles;
+            locator.setSource(styles.positionSource);
+            _redraw = true;
+        }
+    }
+
+    // Looks for a new direction often, but only refreshes the screen when something has changed.
+    function onTick() as Void {
+        var wasOff = _isScreenOff;
+        _isScreenOff = System.getDisplayMode() == System.DISPLAY_MODE_OFF;
+        if (!hasPosition()) {
+            _direction.onPositionLost();
+        }
+        _direction.onCompass(Sensor.getInfo().heading);
+        if (_isScreenOff) {
+            _direction.jump();
+        } else if (_direction.tick()) {
+            _hasTurned = true;
+        }
+        if (_isScreenOff != wasOff) {
+            _link.setIdle(_isScreenOff);
+            // Going off, this leaves a black screen, because the watch shows its last picture for a
+            // moment when it lights up again.
+            WatchUi.requestUpdate();
+        }
+        _ticks = (_ticks + 1) % TICKS_PER_SECOND;
+        if (_ticks == 0) {
+            onClock();
+        } else {
+            refresh();
+        }
+    }
+
+    private function refresh() as Void {
+        if (!_isScreenOff && hasChanged()) {
+            WatchUi.requestUpdate();
+        }
+    }
+
+    function onClock() as Void {
+        locator.check(_isScreenOff);
+        takeStyles();
+        var renderer = _renderer;
+        var styles = _styles;
+        if (!_located || renderer == null || styles == null) {
+            _link.update(_located, _x, _y, 0.0d, 0.0d, 0.0d, 0);
+        } else {
+            var level = styles.level[_zoom];
+            var reach = renderer.size() / 2 * metresPerPixel();
+            if (reach < LOAD_AHEAD_METRES) {
+                reach = LOAD_AHEAD_METRES;
+            }
+            if (renderer.drift(_x, _y) > MAX_DRIFT) {
+                _redraw = true;
+            }
+            _link.update(true, _x, _y, (reach / _tileWidth).toDouble(), (reach / Shapes.TILE_METRES).toDouble(),
+                (_screen / 2 * metresPerPixel() / reach).toDouble(), level);
+            if (!_link.loadingVisible && renderer.isPatched()) {
+                _redraw = true;
+            }
+            if (_redraw && !_isDrawing) {
+                _redraw = false;
+                renderer.start(_x, _y, scaleX(), scaleY(), styles, level);
+                draw();
+            }
+        }
+        refresh();
+    }
+
+    private function hasChanged() as Boolean {
+        return _hasTurned
+            || (compassNorth() != null && _direction.reading != _shownReading)
+            || ((_x - _shownX) * scaleX()).abs() >= 1
+            || ((_y - _shownY) * scaleY()).abs() >= 1
+            || !same(status(), _shownStatus)
+            || !same(_link.notice(), _shownNotice);
+    }
+
+    private function same(a as String?, b as String?) as Boolean {
+        return a == null || b == null ? a == b : a.equals(b);
+    }
+
+    private function draw() as Void {
+        if (!_isDrawing) {
+            _isDrawing = true;
+            _drawing.start(method(:onDrawing), 50, true);
+        }
+    }
+
+    function onDrawing() as Void {
+        var renderer = _renderer as MapRenderer;
+        if (renderer.step() && !_isScreenOff) {
+            WatchUi.requestUpdate();
+        }
+        if (!renderer.isBusy()) {
+            _drawing.stop();
+            _isDrawing = false;
+        }
+    }
+
+    function onUpdate(dc as Dc) as Void {
+        _shownX = _x;
+        _shownY = _y;
+        _hasTurned = false;
+        _shownStatus = status();
+        _shownReading = _direction.reading;
+        _shownNotice = _link.notice();
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        dc.clear();
+        if (System.getDisplayMode() == System.DISPLAY_MODE_OFF) {
+            return;
+        }
+        if (_located && _renderer != null) {
+            (_renderer as MapRenderer).show(dc, _x, _y, scaleX(), _northUp ? 0.0 : -_direction.shown);
+            drawPosition(dc);
+            drawNorth(dc);
+            if (_styles != null) {
+                drawScale(dc, _styles.scaleBar[_zoom]);
+            }
+        }
+        var ring = compassNorth();
+        var reading = _direction.reading;
+        if (ring != null && reading != null) {
+            drawCompassNorth(dc, ring, reading);
+        }
+        drawStatus(dc);
+        drawNotice(dc);
+    }
+
+    // An arrow in walking direction, or where the watch points while standing. It is grey while the position is uncertain.
+    private function drawPosition(dc as Dc) as Void {
+        var angle = _northUp ? _direction.shown : 0.0;
+        var cos = Math.cos(angle);
+        var sin = Math.sin(angle);
+        var shape = [[0, -16], [11, 12], [0, 6], [-11, 12]] as Array<Array<Number>>;
+        var points = [] as Array<Point2D>;
+        for (var i = 0; i < shape.size(); i++) {
+            var x = shape[i][0];
+            var y = shape[i][1];
+            points.add([dc.getWidth() / 2 + x * cos - y * sin, dc.getHeight() / 2 + x * sin + y * cos] as Point2D);
+        }
+        dc.setColor(hasPosition() ? 0x00FF00 : 0xAAAAAA, Graphics.COLOR_TRANSPARENT);
+        dc.fillPolygon(points);
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(2);
+        for (var i = 0; i < points.size(); i++) {
+            var a = points[i];
+            var b = points[(i + 1) % points.size()];
+            dc.drawLine(a[0], a[1], b[0], b[1]);
+        }
+    }
+
+    private function compassNorth() as Style? {
+        var styles = _styles;
+        return styles == null ? null : styles.compassNorth;
+    }
+
+    // Where the compass alone sees north, whichever way the map is turned.
+    private function drawCompassNorth(dc as Dc, style as Style, reading as Float) as Void {
+        var radius = dc.getWidth() / 2 - 16;
+        style.draw(dc, (dc.getWidth() / 2 - radius * Math.sin(reading)).toNumber(),
+            (dc.getHeight() / 2 - radius * Math.cos(reading)).toNumber());
+    }
+
+    // A red mark at the edge of the screen that points north.
+    private function drawNorth(dc as Dc) as Void {
+        var angle = _northUp ? 0.0 : -_direction.shown;
+        var radius = dc.getWidth() / 2 - 10;
+        dc.setColor(0xFF0000, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(dc.getWidth() / 2 + radius * Math.sin(angle), dc.getHeight() / 2 - radius * Math.cos(angle), 7);
+    }
+
+    private function drawScale(dc as Dc, metres as Number) as Void {
+        var half = metres / metresPerPixel() / 2;
+        var x = dc.getWidth() / 2;
+        var y = dc.getHeight() - 26;
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        dc.setPenWidth(2);
+        dc.drawLine(x - half, y, x + half, y);
+        dc.drawLine(x - half, y - 5, x - half, y + 1);
+        dc.drawLine(x + half, y - 5, x + half, y + 1);
+        dc.drawText(x, y - 4 - dc.getFontHeight(Graphics.FONT_XTINY), Graphics.FONT_XTINY,
+            metres + " m", Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
+    private function hasPosition() as Boolean {
+        return _accuracy >= Position.QUALITY_POOR && System.getTimer() - _positionTime < locator.lostAfter();
+    }
+
+    private function status() as String? {
+        if (!hasPosition()) {
+            return _waitingForGps;
+        }
+        if (!_link.connected) {
+            // The number helps to find out what is wrong, see Toybox.Communications.
+            return _link.error == null ? _waitingForPhone : _waitingForPhone + "\n(" + _link.error + ")";
+        }
+        return _link.loadingVisible ? _loadingMap : null;
+    }
+
+    private function drawStatus(dc as Dc) as Void {
+        var text = _shownStatus;
+        if (text != null) {
+            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+            dc.drawText(dc.getWidth() / 2, 30, Graphics.FONT_XTINY, text,
+                Graphics.TEXT_JUSTIFY_CENTER);
+        }
+    }
+
+    // A text from the phone. It may have several lines.
+    private function drawNotice(dc as Dc) as Void {
+        var text = _shownNotice;
+        if (text != null) {
+            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+            dc.drawText(dc.getWidth() / 2, dc.getHeight() / 4, Graphics.FONT_TINY, text,
+                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+    }
+}
+
+// Tap twice on the upper half to zoom in and on the lower half to zoom out. A single tap does nothing,
+// because it may just be there to light up the screen. The button switches between
+// north up and walking direction up.
+class NavigateDelegate extends WatchUi.InputDelegate {
+    private const DOUBLE_TAP_MS = 700;
+
+    private var _view as NavigateView;
+    private var _tapTime as Number?;        // of a first tap that waits for the second one
+    private var _tapUpper as Boolean = false;
+
+    function initialize(view as NavigateView) {
+        InputDelegate.initialize();
+        _view = view;
+    }
+
+    function onTap(event as ClickEvent) as Boolean {
+        var upper = event.getCoordinates()[1] < System.getDeviceSettings().screenHeight / 2;
+        var now = System.getTimer();
+        var before = _tapTime;
+        if (before != null && now - before <= DOUBLE_TAP_MS && upper == _tapUpper) {
+            _tapTime = null;
+            _view.zoomBy(upper ? -1 : 1);
+        } else {
+            _tapTime = now;
+            _tapUpper = upper;
+        }
+        return true;
+    }
+
+    function onKey(event as KeyEvent) as Boolean {
+        if (event.getKey() == WatchUi.KEY_ENTER) {
+            _view.toggleNorthUp();
+            return true;
+        }
+        return false;       // the back button closes the app
+    }
+}

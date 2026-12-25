@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Navigate++</string>
+
+    <string name="section_watch">Watch</string>
+    <string name="section_route">Route</string>
+    <string name="section_maps">Maps</string>
+    <string name="section_position">Position on the watch</string>
+    <string name="section_debug">Debug</string>
+
+    <string name="open_on_watch">Open on watch</string>
+    <string name="start">Connect</string>
+    <string name="stop">Stop</string>
+    <string name="choose_route">Choose GPX file</string>
+    <string name="remove_route">Remove</string>
+    <string name="choose_folder">Choose map folder</string>
+
+    <string name="watch_stopped">Stopped</string>
+    <string name="watch_starting">Connecting to Garmin Connect…</string>
+    <string name="watch_none">No watch paired in Garmin Connect</string>
+    <string name="watch_disconnected">%1$s is not connected</string>
+    <string name="watch_connected">%1$s is connected. Open Navigate++ on the watch.</string>
+    <string name="watch_no_app">Navigate++ is not installed on %1$s</string>
+    <string name="watch_active">Navigate++ on the watch is connected. Last contact at %1$s.</string>
+    <string name="watch_error">Garmin Connect is not available (%1$s). Is it installed and up to date?</string>
+    <string name="watch_send_failed">Sending to %1$s failed (%2$s). The watch will ask again.</string>
+
+    <string name="route_none">No route chosen</string>
+    <string name="route_unnamed">Unnamed route</string>
+    <string name="route_info">%1$s, %2$.1f km</string>
+    <string name="route_failed">This file could not be read as a GPX route</string>
+
+    <string name="maps_no_folder">Copy the .nwgmap files into a folder on this phone, for example Download/Maps, and choose that folder. Android does not allow choosing Download itself.</string>
+    <string name="maps_empty">There are no .nwgmap files in this folder</string>
+    <string name="maps_unreachable">The map folder can no longer be opened. Please choose it again.</string>
+    <string name="maps_loading">Loading…</string>
+    <string name="map_info">%1$s, %2$.1f MB, prepared %3$s</string>
+    <string name="map_failed">%1$s could not be read. Maps from an older version have to be made again.</string>
+
+    <string name="source_watch">GPS of the watch</string>
+    <string name="source_phone">GPS of this phone, saves the battery of the watch</string>
+    <string name="source_both">Both together, for a better position</string>
+    <string name="source_info">With the GPS of this phone, the watch turns on its own GPS when it gets no position from the phone for 25 seconds.</string>
+    <string name="source_no_permission">Without the precise location the watch can only use its own GPS.</string>
+
+    <string name="compass_north">Show compass north on the watch</string>
+    <string name="compass_north_info">Puts a light blue ring at the edge of the watch screen, where the compass of the watch sees north. The red dot is the north of the map, which turns by GPS while you walk. When both agree, the dot is inside the ring.</string>
+
+    <string name="open_map">Show map on this phone</string>
+    <string name="map_title">Map</string>
+    <string name="my_position">My position</string>
+    <string name="show_route">Start of route</string>
+    <string name="zoom_in">Zoom in</string>
+    <string name="zoom_out">Zoom out</string>
+    <string name="map_none">No map yet. Choose a map folder on the previous screen.</string>
+    <string name="map_no_permission">Tap "My position" and allow the location to see where you are.</string>
+    <string name="map_location_off">The location is switched off on this phone.</string>
+    <string name="map_waiting">Waiting for GPS</string>
+    <string name="map_not_here">Your maps do not cover the place where you are.</string>
+
+    <string name="legend">Legend</string>
+    <string name="legend_all">Show all</string>
+    <string name="legend_none">Hide all</string>
+    <string name="legend_close">Close</string>
+    <string name="legend_detail">%1$s (only when zoomed in)</string>
+    <string name="kind_route">Planned route</string>
+    <string name="kind_trail">Marked hiking trail</string>
+    <string name="kind_path">Path</string>
+    <string name="kind_cycleway">Cycle path</string>
+    <string name="kind_track">Track</string>
+    <string name="kind_minor_road">Minor road</string>
+    <string name="kind_major_road">Major road</string>
+    <string name="kind_rail">Railway, lift</string>
+    <string name="kind_stream">Stream, river</string>
+    <string name="kind_lake">Lake</string>
+    <string name="kind_forest">Forest</string>
+    <string name="kind_area">Field, meadow and other area</string>
+    <string name="kind_building">Building</string>
+    <string name="kind_cliff">Cliff</string>
+    <string name="kind_fence">Fence, hedge, wall</string>
+    <string name="kind_power">Power line</string>
+    <string name="kind_other">Other</string>
+    <string name="kind_peak">Peak, saddle</string>
+    <string name="kind_view">Viewpoint</string>
+    <string name="kind_hut">Hut, shelter</string>
+    <string name="kind_drink">Water source</string>
+    <string name="kind_sign">Guidepost, information</string>
+    <string name="kind_landmark">Landmark</string>
+    <string name="kind_cave">Cave</string>
+    <string name="kind_camp">Camp site</string>
+    <string name="kind_parking">Parking</string>
+    <string name="kind_stop">Bus or train stop</string>
+    <string name="kind_gate">Gate, stile</string>
+
+    <string name="attribution">Map data © OpenStreetMap contributors</string>
+    <string name="notification_channel">Connection to the watch</string>
+    <string name="notification_text">Sending the map to the watch</string>
+</resources>
