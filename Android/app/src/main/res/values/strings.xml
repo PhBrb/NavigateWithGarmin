@@ -122,6 +122,12 @@
     <string name="source_phone">GPS of this phone, saves the battery of the watch</string>
     <string name="source_both">Both together, for a better position</string>
     <string name="source_info">With the GPS of this phone, the watch turns on its own GPS when it gets no position from the phone for 25 seconds.</string>
+    <string name="phone_gps_no_permission">GPS of this phone: not allowed. Allow the precise location for this app.</string>
+    <string name="phone_gps_switched_off">GPS of this phone: the location is switched off in the settings of the phone.</string>
+    <string name="phone_gps_missing">This phone has no GPS.</string>
+    <string name="phone_gps_not_asked">GPS of this phone: off. It starts when the watch app asks for the position.</string>
+    <string name="phone_gps_searching">GPS of this phone: on, searching for the position. This only works outdoors.</string>
+    <string name="phone_gps_working">GPS of this phone: on, accurate to about %1$d m. The watch gets this position.</string>
     <string name="source_no_permission">Without the precise location the watch can only use its own GPS.</string>
 
     <string name="compass_north">Show compass north on the watch</string>

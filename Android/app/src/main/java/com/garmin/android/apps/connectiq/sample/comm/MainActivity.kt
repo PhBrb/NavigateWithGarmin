@@ -35,15 +35,27 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
-    private val askForNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    // Android only handles one question at a time.
+    private val askForNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        askForLostPermission()
+    }
 
     private val askForLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         val sources = findViewById<RadioGroup>(R.id.position_source)
-        if (PhonePosition.isAllowed(this)) {
+        if (it.isEmpty()) { // interrupted without an answer
+            sources.check(SOURCES.getValue(app.options.source))
+        } else if (PhonePosition.isAllowed(this)) {
             useSource(SOURCES.entries.first { it.value == sources.checkedRadioButtonId }.key)
         } else {
             Toast.makeText(this, R.string.source_no_permission, Toast.LENGTH_LONG).show()
             sources.check(SOURCES.getValue(PositionSource.WATCH))
+        }
+    }
+
+    /** Android takes the permission back when it was only given once. */
+    private fun askForLostPermission() {
+        if (app.options.source != PositionSource.WATCH && !PhonePosition.isAllowed(this)) {
+            askForLocation.launch(LOCATION_PERMISSIONS)
         }
     }
 
@@ -87,8 +99,12 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 askForNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                askForLostPermission()
             }
             WatchService.start(this)
+        } else {
+            askForLostPermission()
         }
     }
 
@@ -119,6 +135,11 @@ class MainActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.watch_status).text = app.watchStatus
         findViewById<Button>(R.id.start_stop).setText(if (app.serviceRunning) R.string.stop else R.string.start)
         findViewById<View>(R.id.open_on_watch).isEnabled = app.serviceRunning
+
+        findViewById<TextView>(R.id.position_status).apply {
+            text = app.phonePosition
+            visibility = if (app.phonePosition == null) View.GONE else View.VISIBLE
+        }
 
         val route = state.route
         findViewById<TextView>(R.id.route_status).text = if (route == null) {

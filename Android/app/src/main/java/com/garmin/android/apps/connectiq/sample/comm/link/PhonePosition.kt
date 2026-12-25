@@ -12,10 +12,16 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import kotlin.math.roundToInt
 
-/** The phone's GPS for the watch. It only runs while the watch keeps asking. Use it on the main thread. */
-class PhonePosition(private val context: Context) {
+/**
+ * The phone's GPS for the watch. It only runs while the watch keeps asking. Use it on the main thread.
+ * [onChange] is called when [state] may have changed.
+ */
+class PhonePosition(private val context: Context, private val onChange: () -> Unit = {}) {
+    enum class State { NO_PERMISSION, SWITCHED_OFF, NO_GPS, NOT_ASKED, SEARCHING, WORKING }
+
     private val locations = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     private val main = Handler(Looper.getMainLooper())
     private val stopLater = Runnable { stop() }
@@ -27,11 +33,12 @@ class PhonePosition(private val context: Context) {
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             this@PhonePosition.location = location
+            onChange()
         }
 
         // Android before version 11 needs all of these.
-        override fun onProviderEnabled(provider: String) = Unit
-        override fun onProviderDisabled(provider: String) = Unit
+        override fun onProviderEnabled(provider: String) = onChange()
+        override fun onProviderDisabled(provider: String) = onChange()
 
         @Deprecated("Never called by newer versions of Android")
         override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
@@ -40,7 +47,11 @@ class PhonePosition(private val context: Context) {
     fun onWatchAsked() {
         main.removeCallbacks(stopLater)
         main.postDelayed(stopLater, KEEP_RUNNING_MS)
-        if (running || !isAllowed(context)) return
+        if (!running && isAllowed(context)) start()
+        onChange()
+    }
+
+    private fun start() {
         try {
             locations.requestLocationUpdates(LocationManager.GPS_PROVIDER, INTERVAL_MS, 0f, listener, Looper.getMainLooper())
             running = true
@@ -56,7 +67,20 @@ class PhonePosition(private val context: Context) {
         locations.removeUpdates(listener)
         running = false
         location = null
+        onChange()
     }
+
+    fun state(): State = when {
+        !isAllowed(context) -> State.NO_PERMISSION
+        !LocationManagerCompat.isLocationEnabled(locations) -> State.SWITCHED_OFF
+        LocationManager.GPS_PROVIDER !in locations.allProviders -> State.NO_GPS
+        !running -> State.NOT_ASKED
+        fields() == null -> State.SEARCHING
+        else -> State.WORKING
+    }
+
+    /** How far off the current position may be, in metres. */
+    fun accuracy(): Int? = fields()?.get(2)
 
     /** The current position as the watch reads it, or null. Can be called on any thread. */
     fun fields(): List<Int>? = location?.let { fieldsOf(it, SystemClock.elapsedRealtimeNanos()) }

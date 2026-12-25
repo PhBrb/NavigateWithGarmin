@@ -58,7 +58,7 @@ class WatchService : Service() {
         app.serviceRunning = true
         app.watchStatus = getString(R.string.watch_starting)
         app.addListener(libraryListener)
-        position = PhonePosition(this)
+        position = PhonePosition(this) { if (!stopped) app.phonePosition = positionStatus() }
         server = try {
             LocalServer(position = ::positionFor) { request ->
                 main.post {
@@ -101,6 +101,7 @@ class WatchService : Service() {
             startForeground(1, notification())
         }
         if (!usesPhone()) position.stop()
+        app.phonePosition = positionStatus()
         if (intent?.action == ACTION_OPEN && ready) openOnWatch()
         return START_STICKY
     }
@@ -119,6 +120,7 @@ class WatchService : Service() {
         }
         worker.shutdown()
         app.serviceRunning = false
+        app.phonePosition = null
         app.watchStatus = getString(R.string.watch_stopped)
         super.onDestroy()
     }
@@ -166,13 +168,13 @@ class WatchService : Service() {
 
     private fun answer(device: IQDevice, request: Protocol.Request) {
         if (stopped) return
+        wakePosition(request)
         if (sending) { // the newest request replaces an older one that is still waiting
             waiting = { answer(device, request) }
             return
         }
         if (request.tiles.isEmpty() && request.dataId == dataId()) {
             showActive()
-            wakePosition(request)
             val fields = positionFor(request) ?: return
             sending = true
             transmit(device, Protocol.positionMessage(fields)) {}
@@ -194,6 +196,19 @@ class WatchService : Service() {
 
     private fun wakePosition(request: Protocol.Request) {
         if (!stopped && usesPhone() && Protocol.canUsePhonePosition(request)) position.onWatchAsked()
+    }
+
+    /** What the user should know about the phone's GPS, or null if the watch does not use it. */
+    private fun positionStatus(): String? {
+        if (!usesPhone()) return null
+        return when (position.state()) {
+            PhonePosition.State.NO_PERMISSION -> getString(R.string.phone_gps_no_permission)
+            PhonePosition.State.SWITCHED_OFF -> getString(R.string.phone_gps_switched_off)
+            PhonePosition.State.NO_GPS -> getString(R.string.phone_gps_missing)
+            PhonePosition.State.NOT_ASKED -> getString(R.string.phone_gps_not_asked)
+            PhonePosition.State.SEARCHING -> getString(R.string.phone_gps_searching)
+            PhonePosition.State.WORKING -> getString(R.string.phone_gps_working, position.accuracy() ?: 0)
+        }
     }
 
     private fun positionFor(request: Protocol.Request) =

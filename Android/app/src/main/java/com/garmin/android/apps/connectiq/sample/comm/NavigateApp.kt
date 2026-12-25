@@ -21,6 +21,15 @@ class NavigateApp : Application() {
             field = value
             notifyChanged()
         }
+
+    /** What the user should know about the phone's GPS for the watch, or null. Change it on the main thread. */
+    var phonePosition: String? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                notifyChanged()
+            }
+        }
     var serviceRunning = false
 
     /** Change it on the main thread. */
