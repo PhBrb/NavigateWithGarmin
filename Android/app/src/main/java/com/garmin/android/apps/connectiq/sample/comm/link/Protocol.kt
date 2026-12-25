@@ -19,13 +19,15 @@ object Protocol {
      * [level] 0 asks for everything. [position] is where the watch is, in tiles, once it knows.
      * [webError] is why the last web request of the watch failed, a code of Toybox.Communications.
      */
-    class Request(
+    data class Request(
         val version: Int,
         val dataId: Int,
         val level: Int,
         val position: Tiles.Point?,
         val tiles: List<Pair<Int, Int>>,
-        val webError: Int? = null
+        val webError: Int? = null,
+        /** How the watch app ended before: how, seconds it ran, seconds since then, flags, blocked swipes. */
+        val lastRun: List<Int>? = null
     )
 
     /**

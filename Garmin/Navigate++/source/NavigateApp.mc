@@ -4,14 +4,20 @@ import Toybox.WatchUi;
 
 class NavigateApp extends Application.AppBase {
     private var _view as NavigateView?;
+    private var _lastRun as String?;
 
     function initialize() {
         AppBase.initialize();
     }
 
+    function onStart(state as Dictionary?) as Void {
+        _lastRun = LastRun.begin(state != null && (state[:launchedFromGlance] as Boolean?) == true);
+    }
+
     function onStop(state as Dictionary?) as Void {
         var view = _view;
         if (view != null) {
+            view.noteEnd();
             view.save();
             view.locator.stop();
             view.stop();
@@ -21,6 +27,7 @@ class NavigateApp extends Application.AppBase {
     function getInitialView() as [Views] or [Views, InputDelegates] {
         var view = new NavigateView();
         _view = view;
+        view.setLastRun(_lastRun);
         view.locator.start(view.restore());
         return [view, new NavigateDelegate(view)];
     }

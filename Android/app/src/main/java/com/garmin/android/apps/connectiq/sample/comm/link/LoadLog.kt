@@ -38,16 +38,39 @@ class LoadLog(private val clock: () -> Long, private val time: () -> Long = Syst
     class Summary(val answers: Int, val bytes: Int, val prepareMs: Long, val nextMs: Long, val slowestMs: Long, val bytesPerSecond: Int)
 
     private val entries = ArrayDeque<Entry>()
+    private val runs = mutableListOf<String>()
 
     /** Call when a request arrives. Returns null for one that only asks for news. */
     @Synchronized
     fun onRequest(request: Protocol.Request, byMessage: Boolean, phoneState: String): Entry? {
         val now = clock()
+        request.lastRun?.let(::onLastRun)
         if (request.tiles.isEmpty() && request.dataId != 0) return null
         entries.lastOrNull()?.let { if (it.answered != null && it.next == null) it.next = now }
         if (entries.size >= MAX_ENTRIES) entries.removeFirst()
         return Entry(time(), now, byMessage, request.level, request.tiles.size, request.webError, phoneState).also { entries += it }
     }
+
+    private fun onLastRun(run: List<Int>) {
+        val (how, ran, ago, flags, swipes) = run
+        val end = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(time() - ago * 1000L))
+        val conditions = listOfNotNull(
+            "screen off".takeIf { flags and 1 != 0 }, "compass on".takeIf { flags and 2 != 0 },
+            "opened from a glance".takeIf { flags and 4 != 0 }, "swipes ignored: $swipes".takeIf { swipes > 0 }
+        ).joinToString("") { ", $it" }
+        val text = when (how) {
+            0 -> "Watch app opened at $end crashed or lost power$conditions"
+            1 -> "Watch app closed with the back button at $end after ${ran / 60} min$conditions"
+            else -> "Watch app closed by the watch at $end after ${ran / 60} min$conditions"
+        }
+        if (text == runs.lastOrNull()) return
+        if (runs.size >= MAX_RUNS) runs.removeAt(0)
+        runs += text
+    }
+
+    /** How the watch app ended the last time, if known. */
+    @Synchronized
+    fun lastRun(): String? = runs.lastOrNull()
 
     /** Call when the answer is ready to be sent. */
     @Synchronized
@@ -73,7 +96,10 @@ class LoadLog(private val clock: () -> Long, private val time: () -> Long = Syst
     }
 
     @Synchronized
-    fun clear() = entries.clear()
+    fun clear() {
+        entries.clear()
+        runs.clear()
+    }
 
     /** The middle values of all answers after which the watch asked again at once, or null if there are none. */
     @Synchronized
@@ -98,7 +124,7 @@ class LoadLog(private val clock: () -> Long, private val time: () -> Long = Syst
                 if (it.wantsMore) "yes" else "no", it.webError ?: "", it.phoneState
             ).joinToString(",")
         }
-        return (listOf(HEADER) + lines).joinToString("\n")
+        return (runs + HEADER + lines).joinToString("\n")
     }
 
     private fun middle(values: List<Long>) = values.sorted()[values.size / 2]
@@ -111,6 +137,7 @@ class LoadLog(private val clock: () -> Long, private val time: () -> Long = Syst
         private const val STYLES = "styles"
         private const val IGNORED = "ignored"
         private const val MAX_ENTRIES = 1500
+        private const val MAX_RUNS = 20
 
         /** So many tiles the watch asks for at most. */
         private const val WATCH_MAX = 12

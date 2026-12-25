@@ -38,6 +38,11 @@ class Direction {
     // The direction to show, in radians from north.
     var shown as Float = 0.0;
 
+    // Whether the compass decides now, and not the direction of travel.
+    function usesCompass() as Boolean {
+        return !_isWalking || _course == null;
+    }
+
     function onPositionLost() as Void {
         _trail = [] as Array<[Number, Double, Double]>;
         _disagreesSince = null;

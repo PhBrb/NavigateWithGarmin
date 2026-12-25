@@ -30,6 +30,9 @@ class PhoneLink {
     private const PROBE_PAUSE_MS = 60000;   // doubles with every failure in a row
     private const MAX_PROBE_PAUSE_MS = 960000;
 
+    // How the app ended before, for the phone's log, until the phone has it. Only goes by web request.
+    var lastRun as String?;
+
     private var _cache as TileCache;
     private var _onTile as Method(tile as Tile?) as Void;
     private var _onPosition as Method(data as Array) as Void;
@@ -151,7 +154,12 @@ class PhoneLink {
         for (var i = 1; i < numbers.size(); i++) {
             query += "," + numbers[i];
         }
-        Communications.makeWebRequest(URL, { "q" => query }, {
+        var parameters = { "q" => query };
+        var report = lastRun;
+        if (report != null) {
+            parameters["e"] = report;
+        }
+        Communications.makeWebRequest(URL, parameters, {
             :method => Communications.HTTP_REQUEST_METHOD_GET,
             :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
         }, method(:onWeb));
@@ -300,6 +308,7 @@ class PhoneLink {
             }
             _useWeb = true;
             _isProbing = false;
+            lastRun = null;
             _probePause = PROBE_PAUSE_MS;
             receive(data["m"] as Array);
             if (data["p"] instanceof Array) {

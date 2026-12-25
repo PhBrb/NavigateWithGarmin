@@ -288,4 +288,18 @@ class MapAndRouteTest {
             assertNull(Protocol.parseRequest(bad))
         }
     }
+
+    @Test
+    fun logsHowTheWatchAppEnded() {
+        val log = LoadLog({ 0L }, { 10_000_000L })
+        val request = Protocol.parseRequest(listOf("q", 4, 0, 0, -1, -1))!!
+        fun report(vararg run: Int) = log.onRequest(request.copy(lastRun = run.toList()), false, "screen on")
+        report(2, 1500, 60, 3, 0)
+        assertTrue(log.lastRun()!!.matches(Regex("Watch app closed by the watch at ..:.. after 25 min, screen off, compass on")))
+        report(1, 65, 60, 0, 2)
+        assertTrue(log.lastRun()!!.endsWith("after 1 min, swipes ignored: 2"))
+        report(0, 0, 60, 0, 0)
+        assertTrue(log.lastRun()!!.contains("crashed"))
+        assertEquals(3, log.text().lines().indexOfFirst { it.startsWith("time,") })
+    }
 }

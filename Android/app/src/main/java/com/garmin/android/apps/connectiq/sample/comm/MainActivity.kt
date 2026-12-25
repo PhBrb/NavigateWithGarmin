@@ -178,7 +178,7 @@ class MainActivity : AppCompatActivity() {
                 R.string.loads_summary, loads.answers, loads.bytes / 1000.0, loads.prepareMs / 1000.0,
                 loads.nextMs / 1000.0, loads.slowestMs / 1000.0, loads.bytesPerSecond / 1000.0
             )
-        }
+        } + app.loadLog.lastRun()?.let { "\n\n$it." }.orEmpty()
     }
 
     private fun show() {

@@ -22,6 +22,9 @@ class NavigateView extends WatchUi.View {
     private var _renderer as MapRenderer?;
     private var _clock as Timer.Timer;
     private var _drawing as Timer.Timer;
+    private var _compassOn as Boolean = false;
+    private var _backButton as Boolean = false;
+    private var _swipes as Number = 0;          // that would have closed the app
     private var _isDrawing as Boolean = false;
     private var _ticks as Number = 0;
     private var _redraw as Boolean = true;
@@ -99,10 +102,36 @@ class NavigateView extends WatchUi.View {
         _renderer = new MapRenderer(_cache, _screen);
     }
 
+    // Call when the back button is pressed, which closes the app.
+    function onBackButton() as Void {
+        _backButton = true;
+    }
+
+    function onSwipe() as Void {
+        _swipes++;
+    }
+
+    function setLastRun(lastRun as String?) as Void {
+        _link.lastRun = lastRun;
+    }
+
+    function noteEnd() as Void {
+        LastRun.end(_backButton, System.getDisplayMode() == System.DISPLAY_MODE_OFF, _compassOn, _swipes);
+    }
+
+    // Without a listener the watch may keep returning the same old compass reading. But with one, a
+    // vivoactive 5 closes apps at random, without an error (forums.garmin.com, "App Quits Unexpectedly").
+    // So there is only one while the compass is needed.
+    private function setCompass(on as Boolean) as Void {
+        if (on != _compassOn) {
+            _compassOn = on;
+            Sensor.enableSensorEvents(on ? method(:onSensor) : null);
+        }
+    }
+
     function onShow() as Void {
         _link.resume();
-        // Without a listener the watch may keep returning the same old compass reading.
-        Sensor.enableSensorEvents(method(:onSensor));
+        setCompass(true);
         _direction.onCompass(Sensor.getInfo().heading);
         _direction.jump();
         _clock.start(method(:onTick), TICK_MS, true);
@@ -117,7 +146,7 @@ class NavigateView extends WatchUi.View {
     }
 
     function stop() as Void {
-        Sensor.enableSensorEvents(null);
+        setCompass(false);
         _clock.stop();
         _drawing.stop();
         _isDrawing = false;
@@ -195,6 +224,7 @@ class NavigateView extends WatchUi.View {
         if (!hasPosition()) {
             _direction.onPositionLost();
         }
+        setCompass(!_isScreenOff && (_direction.usesCompass() || compassNorth() != null));
         _direction.onCompass(Sensor.getInfo().heading);
         if (_isScreenOff) {
             _direction.jump();
@@ -435,7 +465,19 @@ class NavigateDelegate extends WatchUi.InputDelegate {
         return true;
     }
 
+    // A swipe to the right closes apps, which a sleeve or a wet screen can do on a walk.
+    function onSwipe(event as SwipeEvent) as Boolean {
+        if (event.getDirection() == WatchUi.SWIPE_RIGHT) {
+            _view.onSwipe();
+            return true;
+        }
+        return false;
+    }
+
     function onKey(event as KeyEvent) as Boolean {
+        if (event.getKey() == WatchUi.KEY_ESC) {
+            _view.onBackButton();
+        }
         if (event.getKey() == WatchUi.KEY_ENTER) {
             _view.toggleNorthUp();
             return true;
