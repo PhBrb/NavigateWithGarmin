@@ -58,6 +58,9 @@ class NavigateView extends WatchUi.View {
     private var _waitingForPhone as String;
     private var _loadingMap as String;
     private var _battery as String;
+    private var _yes as String;
+    private var _no as String;
+    private var _shownWay as Number = 0;
 
     function initialize() {
         View.initialize();
@@ -69,6 +72,8 @@ class NavigateView extends WatchUi.View {
         _waitingForPhone = WatchUi.loadResource(Rez.Strings.WaitingForPhone) as String;
         _loadingMap = WatchUi.loadResource(Rez.Strings.LoadingMap) as String;
         _battery = WatchUi.loadResource(Rez.Strings.Battery) as String;
+        _yes = WatchUi.loadResource(Rez.Strings.Yes) as String;
+        _no = WatchUi.loadResource(Rez.Strings.No) as String;
         _clock = new Timer.Timer();
         _drawing = new Timer.Timer();
     }
@@ -136,6 +141,43 @@ class NavigateView extends WatchUi.View {
             _link.setInfoOpen(isOpen);
             WatchUi.requestUpdate();
         }
+    }
+
+    function isAskingForWay() as Boolean {
+        return _link.wayBack.isAsking();
+    }
+
+    // Returns false if there is no question. isYes: whether the person wants to see a way back to the route.
+    function answerQuestion(isYes as Boolean) as Boolean {
+        if (!isAskingForWay()) {
+            return false;
+        }
+        chooseWay(isYes);
+        return true;
+    }
+
+    function tapQuestion(x as Number, y as Number) as Void {
+        var choice = _link.wayBack.tapped(x, y, _screen);
+        if (choice != null) {
+            chooseWay(choice == WayBack.YES);
+        }
+    }
+
+    // Asks for a way back without having been asked, or removes the one that is shown.
+    function toggleWay() as Void {
+        chooseWay(!_link.wayBack.hasWay());
+        closeInfo();
+    }
+
+    private function chooseWay(isYes as Boolean) as Void {
+        _link.wayBack.choose(isYes ? WayBack.YES : WayBack.NO);
+        onClock();                      // sends it, unless another request is on its way
+        WatchUi.requestUpdate();
+    }
+
+    private function notice() as String? {
+        var text = _link.wayBack.notice();
+        return text == null ? _link.notice() : text;
     }
 
     // Names and values in turn, the first value is the time.
@@ -320,6 +362,10 @@ class NavigateView extends WatchUi.View {
     }
 
     private function refresh() as Void {
+        if (_link.wayBack.version() != _shownWay && !_isScreenOff) {
+            WatchUi.requestUpdate();
+            return;
+        }
         if (_infoOpen) {
             if (!infoState().equals(_shownInfo)) {
                 WatchUi.requestUpdate();
@@ -337,6 +383,7 @@ class NavigateView extends WatchUi.View {
 
     function onClock() as Void {
         locator.check(_isScreenOff);
+        _link.wayBack.isPositionGood = hasPosition() && _accuracy >= Position.QUALITY_USABLE;
         takeStyles();
         var renderer = _renderer;
         var styles = _styles;
@@ -371,7 +418,7 @@ class NavigateView extends WatchUi.View {
             || ((_x - _shownX) * scaleX()).abs() >= 1
             || ((_y - _shownY) * scaleY()).abs() >= 1
             || !same(status(), _shownStatus)
-            || !same(_link.notice(), _shownNotice);
+            || !same(notice(), _shownNotice);
     }
 
     private function same(a as String?, b as String?) as Boolean {
@@ -402,10 +449,15 @@ class NavigateView extends WatchUi.View {
         _hasTurned = false;
         _shownStatus = status();
         _shownReading = _direction.reading;
-        _shownNotice = _link.notice();
+        _shownNotice = notice();
+        _shownWay = _link.wayBack.version();
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
         if (System.getDisplayMode() == System.DISPLAY_MODE_OFF) {
+            return;
+        }
+        if (isAskingForWay()) {
+            _link.wayBack.drawQuestion(dc, _yes, _no);
             return;
         }
         if (_infoOpen) {
@@ -414,7 +466,9 @@ class NavigateView extends WatchUi.View {
             return;
         }
         if (_located && _renderer != null) {
-            (_renderer as MapRenderer).show(dc, _x, _y, scaleX(), _northUp ? 0.0 : -_direction.shown);
+            var angle = _northUp ? 0.0 : -_direction.shown;
+            (_renderer as MapRenderer).show(dc, _x, _y, scaleX(), angle);
+            _link.wayBack.draw(dc, _x, _y, scaleX(), scaleY(), angle);
             drawPosition(dc);
             drawNorth(dc);
             if (_styles != null) {
@@ -537,6 +591,10 @@ class NavigateDelegate extends WatchUi.InputDelegate {
     }
 
     function onTap(event as ClickEvent) as Boolean {
+        if (_view.isAskingForWay()) {
+            _view.tapQuestion(event.getCoordinates()[0], event.getCoordinates()[1]);
+            return true;
+        }
         if (_view.isInfoOpen()) {
             return true;
         }
@@ -555,6 +613,9 @@ class NavigateDelegate extends WatchUi.InputDelegate {
 
     // Unless it is handled here, a swipe to the right closes the app, which a sleeve can do on a walk.
     function onSwipe(event as SwipeEvent) as Boolean {
+        if (_view.isAskingForWay()) {
+            return true;        // needs a clear answer
+        }
         if (event.getDirection() == WatchUi.SWIPE_RIGHT) {
             _view.openInfo();
             return true;
@@ -566,14 +627,19 @@ class NavigateDelegate extends WatchUi.InputDelegate {
     }
 
     function onKey(event as KeyEvent) as Boolean {
-        if (event.getKey() == WatchUi.KEY_ESC && _view.closeInfo()) {
+        if (event.getKey() == WatchUi.KEY_ESC && (_view.answerQuestion(false) || _view.closeInfo())) {
             return true;
         }
         if (event.getKey() == WatchUi.KEY_ESC) {
             _view.onBackButton();
         }
         if (event.getKey() == WatchUi.KEY_ENTER) {
-            if (!_view.isInfoOpen()) {
+            if (_view.answerQuestion(true)) {
+                return true;
+            }
+            if (_view.isInfoOpen()) {
+                _view.toggleWay();
+            } else {
                 _view.toggleNorthUp();
             }
             return true;

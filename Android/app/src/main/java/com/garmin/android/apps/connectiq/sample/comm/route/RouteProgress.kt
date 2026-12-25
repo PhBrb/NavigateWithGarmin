@@ -24,6 +24,11 @@ class RouteProgress(route: Route, along: Double? = null) {
         @Synchronized get
         private set
 
+    /** Metres to the closest point of the whole route, or null without a position. */
+    var distance: Double? = null
+        @Synchronized get
+        private set
+
     init {
         var sum = 0.0
         parts = route.lines.flatMap { line ->
@@ -47,6 +52,7 @@ class RouteProgress(route: Route, along: Double? = null) {
         val lonScale = METRES_PER_DEGREE * cos(lat * PI / 180)
         var best = Double.MAX_VALUE
         var bestAlong = 0.0
+        var closest = Double.MAX_VALUE
         for (part in parts) {
             val ax = (part.a.lon - lon) * lonScale
             val ay = (part.a.lat - lat) * METRES_PER_DEGREE
@@ -55,13 +61,16 @@ class RouteProgress(route: Route, along: Double? = null) {
             val square = dx * dx + dy * dy
             val t = if (square == 0.0) 0.0 else (-(ax * dx + ay * dy) / square).coerceIn(0.0, 1.0)
             val place = part.start + t * part.length
-            val cost = hypot(ax + t * dx, ay + t * dy) + min(abs(place - expected) * JUMP_COST, MAX_JUMP_COST)
+            val away = hypot(ax + t * dx, ay + t * dy)
+            closest = min(closest, away)
+            val cost = away + min(abs(place - expected) * JUMP_COST, MAX_JUMP_COST)
             if (cost < best) {
                 best = cost
                 bestAlong = place
             }
         }
         along = bestAlong
+        distance = closest
         last = here
     }
 

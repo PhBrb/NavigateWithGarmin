@@ -9,11 +9,13 @@ import com.garmin.android.apps.connectiq.sample.comm.link.InfoPage
 import com.garmin.android.apps.connectiq.sample.comm.link.LoadLog
 import com.garmin.android.apps.connectiq.sample.comm.link.PositionSource
 import com.garmin.android.apps.connectiq.sample.comm.link.WatchOptions
+import com.garmin.android.apps.connectiq.sample.comm.link.WayGuide
 import com.garmin.android.apps.connectiq.sample.comm.make.Downloads
 import com.garmin.android.apps.connectiq.sample.comm.make.MapJob
 import com.garmin.android.apps.connectiq.sample.comm.map.Library
 import java.io.File
 import java.util.Date
+import java.util.concurrent.Executors
 
 /** Holds what the screen and the background service share. */
 class NavigateApp : Application() {
@@ -69,7 +71,22 @@ class NavigateApp : Application() {
         set(value) = settings.edit().putBoolean(KEEP_DOWNLOADS, value).apply()
     private val settings by lazy { getSharedPreferences("watch", MODE_PRIVATE) }
 
-    val infoPage by lazy { InfoPage(settings, { DateFormat.getTimeFormat(this).format(Date(it)) }) }
+    val infoPage by lazy { InfoPage(settings, { DateFormat.getTimeFormat(this).format(Date(it)) }, wayGuide) }
+
+    /** Finding a way back may take seconds, and the map for the watch is more urgent. */
+    private val searches = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "way back").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+        }
+    }
+    val wayGuide by lazy {
+        val texts = WayGuide.Texts(
+            { getString(R.string.way_question, InfoPage.metres(it)) }, getString(R.string.way_searching),
+            { getString(R.string.way_found, InfoPage.metres(it)) }, getString(R.string.way_none), getString(R.string.way_on_route)
+        )
+        WayGuide(library::tile, texts, { searches.execute(it) })
+    }
 
     private val main = Handler(Looper.getMainLooper())
     private val listeners = mutableSetOf<() -> Unit>()

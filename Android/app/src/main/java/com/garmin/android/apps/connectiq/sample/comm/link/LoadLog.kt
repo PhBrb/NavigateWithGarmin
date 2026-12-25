@@ -79,7 +79,7 @@ class LoadLog(private val clock: () -> Long, private val time: () -> Long = Syst
         entry.answered = clock()
         entry.bytes = message.sumOf { it.toString().length + 1 }
         val isTiles = message[0] == "t"
-        entry.kind = if (!isTiles) STYLES else if (message[2] == RoadsFirst.LEVEL) ROADS else TILES
+        entry.kind = if (message[0] == "w") WAY else if (!isTiles) STYLES else if (message[2] == RoadsFirst.LEVEL) ROADS else TILES
         entry.sent = if (isTiles) (message.size - 3) / 3 else 0
     }
 
@@ -135,6 +135,7 @@ class LoadLog(private val clock: () -> Long, private val time: () -> Long = Syst
         private const val TILES = "tiles"
         private const val ROADS = "roads"
         private const val STYLES = "styles"
+        private const val WAY = "way back"
         private const val IGNORED = "ignored"
         private const val MAX_ENTRIES = 1500
         private const val MAX_RUNS = 20

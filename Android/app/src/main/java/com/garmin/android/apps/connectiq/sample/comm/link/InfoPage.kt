@@ -15,6 +15,7 @@ import kotlin.math.roundToInt
 class InfoPage(
     private val settings: SharedPreferences,
     private val timeText: (Long) -> String,
+    private val wayGuide: WayGuide? = null,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     private var route: Route? = null
@@ -33,9 +34,10 @@ class InfoPage(
         val lat = 90 - position.y / Tiles.PER_DEGREE
         val lon = position.x / Tiles.PER_DEGREE - 180
         this.position = lat to lon
-        val progress = progress ?: return
-        progress.onPosition(lat, lon)
-        progress.along?.let { if (abs(it - saved) > SAVE_METRES) save(it) }
+        val progress = progress
+        progress?.onPosition(lat, lon)
+        wayGuide?.onPosition(route, lat, lon, progress?.distance ?: 0.0, progress?.along)
+        progress?.along?.let { if (abs(it - saved) > SAVE_METRES) save(it) }
     }
 
     /** [speed] in metres per second is the average while walking, or null if the watch does not know it yet. */
@@ -51,7 +53,9 @@ class InfoPage(
         val seconds = if (speed == null) null else left / speed
         val arrival = if (seconds == null || seconds > DAY_SECONDS) UNKNOWN else timeText(clock() + (seconds * 1000).toLong())
         val travelled = progress.along!!
-        return listOf("To finish", metres(left), "Travelled", ofTotal(travelled, travelled + left), "Arrival", arrival)
+        val off = progress.distance?.takeIf { it > WayGuide.FAR }
+        return (if (off == null) emptyList() else listOf("Off route", metres(off))) +
+            listOf("To finish", metres(left), "Travelled", ofTotal(travelled, travelled + left), "Arrival", arrival)
     }
 
     /** Android may end the app during a walk. Only a recent place helps, the next walk begins at the start. */

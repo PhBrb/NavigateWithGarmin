@@ -33,6 +33,7 @@ Maps can also be made on a PC, for example for areas that are too big for the ph
 | Arrow in the middle | This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points. Green means that the position is current. Grey means that it is old or missing. |
 | Red dot at the edge | North on the map. |
 | Light blue ring at the edge | North according to the compass of the watch. It is only there if you switch it on under "Debug" in the phone app. If the dot is inside the ring, both agree. |
+| Yellow line | The way from you back to the route. When you are more than 100 m away from the route, the watch vibrates and asks if it should show one. Press the upper button for yes or the lower one for no, or tap the answer. After a no, it asks again only once you have been back on the route. To get a way without being asked, or to remove it, swipe to the right and press the upper button. The way follows the roads and paths of the map, but the map does not know which of them are private, closed or on a bridge, so look before you follow it. |
 | Pink line | Your planned route. The legend of the map on the phone explains the other lines and symbols. |
 | Bar at the bottom | The scale: 50, 100, 200 or 500 m, depending on the zoom. The two larger ones leave out details such as buildings. |
 | "Waiting for GPS" | There is no current position. Outdoors it can take a few minutes. The map shows the last known place. |

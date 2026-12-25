@@ -103,6 +103,26 @@ the start. flags: 1 screen off, 2 compass on, 4 opened from a glance. swipes cou
 `q=4,dataId,8,px,py,speed` asks for the lines of the info page. The answer is `["i",dataId,name,value,...]`
 with texts that the watch shows below its battery, up to five lines. speed is the average while walking in cm/s, or 0.
 
+### The way back to the route
+
+The phone compares every position in a request with the route. It adds `"w": [state,seconds,id,text]` to its answers
+to web requests. When the watch asks by message and lacks no tiles, it sends the same as `["w",state,seconds,id,text]`.
+
+| State | Meaning |
+|---|---|
+| 0 | nothing to show, or no longer. A text is shown for a moment |
+| 1 | the watch asks the question in text, if its position is good enough |
+| 2 | the phone is looking for a way |
+| 3 | there is a way |
+| 4 | there is no way, the text says so |
+
+seconds is how soon the watch should ask again. id changes with everything new, so the watch notices what it has already shown.
+`q=4,dataId,7,px,py,answer` tells what the person has chosen: 0 no way, 1 a way, or 2 to only get the way of state 3.
+The answer is `["w",state,seconds,id,text]`, and with state 3 also `colour,width,x,y,x,y,...` with the points in 1/4096 of a tile.
+
+The map has no connections between ways. The phone connects lines that cross or that end within a few metres of another one
+(`WayBack.kt`), so a bridge is connected with what is below it. Changes to the simplification of lines matter for this.
+
 A tile that comes with a higher level than the watch asked for is shown, but the watch keeps asking for it. The
 phone app uses this to send only the route, roads and paths of the four tiles around the position first, with level 9.
 

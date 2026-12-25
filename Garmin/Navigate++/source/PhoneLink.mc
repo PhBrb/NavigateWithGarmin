@@ -28,6 +28,8 @@ class PhoneLink {
 
     private const INFO_LEVEL = 8;           // instead of a level, asks for the lines of the info page
     private const INFO_MS = 5000;
+    private const WAY_LEVEL = 7;            // instead of a level, asks for the way back to the route
+    private const WAY_RETRY_MS = 4000;
 
     private const PROBE_TIMEOUT_MS = 8000;
     private const PROBE_PAUSE_MS = 60000;   // doubles with every failure in a row
@@ -42,6 +44,8 @@ class PhoneLink {
     private var _infoTime as Number = 0;
     private var _infoOpen as Boolean = false;
     private var _nextInfo as Number = 0;
+
+    var wayBack as WayBack = new WayBack();
 
     private var _cache as TileCache;
     private var _onTile as Method(tile as Tile?) as Void;
@@ -130,6 +134,16 @@ class PhoneLink {
             return;
         }
         _isProbing = false;
+        var answer = wayBack.answerToSend();
+        if (answer != null && located && _dataId != 0) {
+            wayBack.onSent();
+            _waiting = _useWeb;         // an older phone app ignores it as a message
+            _notBefore = now + (_useWeb ? TIMEOUT_MS : WAY_RETRY_MS);
+            var reply = header(WAY_LEVEL, true);
+            reply.add(answer);
+            ask(reply);
+            return;
+        }
         if (_infoOpen && _dataId != 0 && now - _nextInfo >= 0) {
             _nextInfo = now + INFO_MS;
             // Phone apps before 2.11 ignore this as a message, which must not look like a lost phone.
@@ -353,9 +367,26 @@ class PhoneLink {
             if (data["p"] instanceof Array) {
                 _onPosition.invoke(data["p"] as Array);
             }
+            if (data["w"] instanceof Array) {
+                onWay(data["w"] as Array, false);
+            }
         } else if (_useWeb || _isProbing) {
             onFailure(code);
         }                               // otherwise it is late, and messages are in use by now
+    }
+
+    private function onWay(data as Array, isAnswer as Boolean) as Void {
+        try {
+            wayBack.onState(data, isAnswer);
+        } catch (e) {
+            System.println("Ignored way: " + e.getErrorMessage());
+            return;
+        }
+        var pause = wayBack.checkPause(_isIdle);
+        var next = System.getTimer() + (pause == null ? 0 : pause);
+        if (pause != null && next - _nextCheck < 0) {
+            _nextCheck = next;
+        }
     }
 
     function onPhone(message as Communications.PhoneAppMessage) as Void {
@@ -385,6 +416,13 @@ class PhoneLink {
         if (type.equals("p")) {
             onAnswer();
             _onPosition.invoke(data.slice(1, null));
+            return;
+        }
+        if (type.equals("w")) {
+            onAnswer();
+            _waiting = false;
+            _notBefore = System.getTimer();
+            onWay(data.slice(1, null), true);
             return;
         }
         var dataId = data[1] as Number;
