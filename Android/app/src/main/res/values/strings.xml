@@ -128,6 +128,13 @@
     <string name="loads_subject">Navigate++ map loading speed</string>
     <string name="share_loads">Share details</string>
     <string name="clear_loads">Start over</string>
+    <string name="web_test">Try web requests</string>
+    <string name="web_test_info">The watch can ask for the map by web request or by message. If it uses messages, this makes it try web requests.</string>
+    <string name="web_test_running">Trying web requests. Keep the watch app open with its screen on. This takes up to 3 minutes, and the watch says \"Waiting for phone\" meanwhile.</string>
+    <string name="web_test_works">Web requests work. The watch uses them now and loads the map again.</string>
+    <string name="web_test_nothing">No web request reached this app. The watch goes on with messages.</string>
+    <string name="web_test_no_way_back">Web requests reached this app, but the answers did not reach the watch. It goes on with messages.</string>
+    <string name="web_test_no_watch">The watch is not connected.</string>
     <string name="version">Version %1$s</string>
     <string name="phone_gps_not_used">GPS of this phone: not used.</string>
     <string name="phone_gps_stopped">GPS of this phone: off, because the connection to the watch is stopped. Tap \"Connect\" above.</string>

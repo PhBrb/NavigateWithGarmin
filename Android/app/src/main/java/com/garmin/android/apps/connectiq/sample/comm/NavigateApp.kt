@@ -34,6 +34,12 @@ class NavigateApp : Application() {
         }
     var serviceRunning = false
 
+    /** What came out of trying web requests, or null. Change it on the main thread. */
+    var webTest: String? = null
+        set(value) {
+            field = value
+            notifyChanged()
+        }
     val loadLog = LoadLog(SystemClock::elapsedRealtime)
 
     /** Change it on the main thread. */

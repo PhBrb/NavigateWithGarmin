@@ -225,6 +225,19 @@
             android:layout_height="wrap_content"
             android:text="@string/loads_info" />
 
+        <Button
+            android:id="@+id/web_test"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/web_test" />
+
+        <TextView
+            android:id="@+id/web_test_result"
+            style="@style/TextAppearance.AppCompat.Body1"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+
         <TextView
             style="@style/TextAppearance.AppCompat.Caption"
             android:layout_width="match_parent"

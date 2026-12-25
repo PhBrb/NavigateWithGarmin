@@ -159,7 +159,7 @@ class MapAndRouteTest {
     fun measuresLoading() {
         var now = 0L
         val log = LoadLog({ now }, { 0L })
-        val request = { tiles: List<Int> -> Protocol.parseRequest(listOf("q", 4, 99, 0, 2600, 5130) + tiles)!! }
+        val request = { tiles: List<Int> -> Protocol.parseRequest(listOf("q", 4, 99, 0, 2600, 5130) + tiles + -300)!! }
         fun load(tiles: List<Int>, sent: Int, prepare: Long, transfer: Long) {
             val entry = log.onRequest(request(tiles), byMessage = false, "screen on")
             now += prepare
@@ -180,7 +180,7 @@ class MapAndRouteTest {
         assertEquals(500, summary.bytesPerSecond, 10)
         val text = log.text()
         assertEquals(1 + 5, text.lines().size)
-        assertTrue(text.lines()[2].endsWith("web,tiles,0,2,1,1006,20,,3000,yes,screen on"))
+        assertTrue(text.lines()[2].endsWith("web,tiles,0,2,1,1006,20,,3000,yes,-300,screen on"))
     }
 
     private fun assertEquals(expected: Int, actual: Int, delta: Int) = assertEquals(expected.toDouble(), actual.toDouble(), delta.toDouble())

@@ -18,6 +18,7 @@ class LoadLog(private val clock: () -> Long, private val time: () -> Long = Syst
         internal val byMessage: Boolean,
         internal val level: Int,
         internal val asked: Int,
+        internal val webError: Int?,
         internal val phoneState: String
     ) {
         internal var kind = "?"
@@ -45,7 +46,7 @@ class LoadLog(private val clock: () -> Long, private val time: () -> Long = Syst
         if (request.tiles.isEmpty() && request.dataId != 0) return null
         entries.lastOrNull()?.let { if (it.answered != null && it.next == null) it.next = now }
         if (entries.size >= MAX_ENTRIES) entries.removeFirst()
-        return Entry(time(), now, byMessage, request.level, request.tiles.size, phoneState).also { entries += it }
+        return Entry(time(), now, byMessage, request.level, request.tiles.size, request.webError, phoneState).also { entries += it }
     }
 
     /** Call when the answer is ready to be sent. */
@@ -57,6 +58,12 @@ class LoadLog(private val clock: () -> Long, private val time: () -> Long = Syst
         val isTiles = message[0] == "t"
         entry.kind = if (!isTiles) STYLES else if (message[2] == RoadsFirst.LEVEL) ROADS else TILES
         entry.sent = if (isTiles) (message.size - 3) / 3 else 0
+    }
+
+    /** Call when a request gets no answer on purpose. */
+    @Synchronized
+    fun onIgnored(entry: Entry?) {
+        entry?.kind = IGNORED
     }
 
     /** Call when Garmin Connect says that a message has reached the watch. It says nothing about web requests. */
@@ -88,7 +95,7 @@ class LoadLog(private val clock: () -> Long, private val time: () -> Long = Syst
             listOf(
                 clockFormat.format(Date(it.time)), if (it.byMessage) "message" else "web", it.kind, it.level, it.asked, it.sent, it.bytes,
                 it.prepareMs ?: "", it.delivered?.let { at -> at - (it.answered ?: at) } ?: "", it.nextMs ?: "",
-                if (it.wantsMore) "yes" else "no", it.phoneState
+                if (it.wantsMore) "yes" else "no", it.webError ?: "", it.phoneState
             ).joinToString(",")
         }
         return (listOf(HEADER) + lines).joinToString("\n")
@@ -98,10 +105,11 @@ class LoadLog(private val clock: () -> Long, private val time: () -> Long = Syst
 
     companion object {
         private const val HEADER =
-            "time,way,answer,level,tiles_asked,tiles_sent,bytes,phone_ms,delivered_ms,next_request_ms,more_missing,phone"
+            "time,way,answer,level,tiles_asked,tiles_sent,bytes,phone_ms,delivered_ms,next_request_ms,more_missing,web_error,phone"
         private const val TILES = "tiles"
         private const val ROADS = "roads"
         private const val STYLES = "styles"
+        private const val IGNORED = "ignored"
         private const val MAX_ENTRIES = 1500
 
         /** So many tiles the watch asks for at most. */

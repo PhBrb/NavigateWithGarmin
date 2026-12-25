@@ -42,6 +42,13 @@ class WatchService : Service() {
     private lateinit var connectIQ: ConnectIQ
     private lateinit var position: PhonePosition
     private val roadsFirst = RoadsFirst()
+
+    // While trying web requests.
+    private var testing = false
+    private var webRequests = 0
+    private val endTest = Runnable {
+        finishTest(if (webRequests == 0) R.string.web_test_nothing else R.string.web_test_no_way_back)
+    }
     private var server: LocalServer? = null
     private var ready = false
     private var stopped = false
@@ -66,6 +73,7 @@ class WatchService : Service() {
                 main.post {
                     showActive()
                     wakePosition(request)
+                    onWebRequest(request)
                 }
                 val entry = app.loadLog.onRequest(request, byMessage = false, phoneState())
                 messageFor(request).also { app.loadLog.onAnswer(entry, it) }
@@ -106,6 +114,7 @@ class WatchService : Service() {
         if (!usesPhone()) position.stop()
         app.phonePosition = positionStatus()
         if (intent?.action == ACTION_OPEN && ready) openOnWatch()
+        if (intent?.action == ACTION_TEST_WEB) startTest()
         return START_STICKY
     }
 
@@ -124,6 +133,7 @@ class WatchService : Service() {
         worker.shutdown()
         app.serviceRunning = false
         app.phonePosition = null
+        if (testing) app.webTest = null
         app.watchStatus = getString(R.string.watch_stopped)
         super.onDestroy()
     }
@@ -143,6 +153,42 @@ class WatchService : Service() {
             }
             onStatus(device, connectIQ.getDeviceStatus(device))
         }
+    }
+
+    /**
+     * Makes a watch that uses messages try web requests. It gets the announcement of other data, so that it asks
+     * for the styles, and then no answers to its messages.
+     */
+    private fun startTest() {
+        val device = devices.firstOrNull(::isConnected)
+        if (!ready || device == null) {
+            app.webTest = getString(R.string.web_test_no_watch)
+            return
+        }
+        testing = true
+        webRequests = 0
+        app.webTest = getString(R.string.web_test_running)
+        main.removeCallbacks(endTest)
+        main.postDelayed(endTest, TEST_MS)
+        waiting = null
+        val announce = {
+            sending = true
+            transmit(device, Protocol.dataMessage(dataId() xor 1)) {}
+        }
+        if (sending) waiting = announce else announce()
+    }
+
+    private fun onWebRequest(request: Protocol.Request) {
+        if (!testing) return
+        webRequests++
+        // Only an answer that came back gives the watch the current data.
+        if (request.dataId == dataId()) finishTest(R.string.web_test_works)
+    }
+
+    private fun finishTest(result: Int) {
+        testing = false
+        main.removeCallbacks(endTest)
+        app.webTest = getString(result)
     }
 
     private fun onStatus(device: IQDevice, status: IQDevice.IQDeviceStatus?) {
@@ -175,6 +221,10 @@ class WatchService : Service() {
     private fun answer(device: IQDevice, request: Protocol.Request, entry: LoadLog.Entry?) {
         if (stopped) return
         wakePosition(request)
+        if (testing) { // the watch gives up on messages after four without an answer
+            app.loadLog.onIgnored(entry)
+            return
+        }
         if (sending) { // the newest request replaces an older one that is still waiting
             waiting = { answer(device, request, entry) }
             return
@@ -326,6 +376,10 @@ class WatchService : Service() {
         private const val TAG = "WatchService"
         private const val CHANNEL = "watch"
         private const val ACTION_OPEN = "open"
+        private const val ACTION_TEST_WEB = "test web"
+
+        /** Four messages without an answer take the watch about 90 seconds. */
+        private const val TEST_MS = 180_000L
         private const val WATCH_APP_ID = "1c673eb3-949a-4ada-8cb6-a3a43df81981"
         private const val SEND_TIMEOUT_MS = 30_000L
 
@@ -334,6 +388,10 @@ class WatchService : Service() {
             if (openOnWatch) intent.action = ACTION_OPEN
             ContextCompat.startForegroundService(context, intent)
         }
+
+        fun testWeb(context: Context) = ContextCompat.startForegroundService(
+            context, Intent(context, WatchService::class.java).setAction(ACTION_TEST_WEB)
+        )
 
         fun stop(context: Context) {
             context.stopService(Intent(context, WatchService::class.java))

@@ -94,6 +94,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<TextView>(R.id.version).text = getString(R.string.version, versionOf(packageName))
         onClick(R.id.share_loads) { shareLoads() }
+        onClick(R.id.web_test) { WatchService.testWeb(this) }
         onClick(R.id.clear_loads) {
             app.loadLog.clear()
             show()
@@ -168,6 +169,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showLoads() {
+        findViewById<TextView>(R.id.web_test_result).text = app.webTest ?: getString(R.string.web_test_info)
         val loads = app.loadLog.summary()
         findViewById<TextView>(R.id.loads).text = if (loads == null) {
             getString(R.string.loads_none)

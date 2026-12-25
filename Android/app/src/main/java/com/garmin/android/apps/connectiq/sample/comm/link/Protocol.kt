@@ -15,13 +15,17 @@ object Protocol {
     private const val MESSAGE_BYTES = 3000
     private const val TILE_BYTES = 4000
 
-    /** [level] 0 asks for everything. [position] is where the watch is, in tiles, once it knows. */
+    /**
+     * [level] 0 asks for everything. [position] is where the watch is, in tiles, once it knows.
+     * [webError] is why the last web request of the watch failed, a code of Toybox.Communications.
+     */
     class Request(
         val version: Int,
         val dataId: Int,
         val level: Int,
         val position: Tiles.Point?,
-        val tiles: List<Pair<Int, Int>>
+        val tiles: List<Pair<Int, Int>>,
+        val webError: Int? = null
     )
 
     /**
@@ -40,7 +44,9 @@ object Protocol {
         if (tiles.any { (x, y) -> x !in 0 until 360 * Tiles.PER_DEGREE || y !in 0 until 180 * Tiles.PER_DEGREE }) return null
         val level = if (version == 1) 1 - numbers[2] else numbers[2]
         val position = if (version == 1 || numbers[3] < 0) null else Tiles.Point(numbers[3] / 256.0, numbers[4] / 256.0)
-        return Request(version, numbers[1], level, position, tiles.take(MAX_TILES))
+        // Tiles come in pairs, a single value after them is the error.
+        val webError = numbers.last().takeIf { (numbers.size - header) % 2 == 1 }
+        return Request(version, numbers[1], level, position, tiles.take(MAX_TILES), webError)
     }
 
     /** Joins the state of route and maps with the styles, so that the watch notices when any of them changes. */

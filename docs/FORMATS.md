@@ -94,6 +94,8 @@ not reach Android with some versions of Garmin Connect
 A position is `[latitude, longitude, accuracy, speed, course, age]`: 1e-7 degrees, metres, 0.1 m/s, degrees or -1, and
 0.1 seconds. When the watch asks by message and lacks no tiles, the phone sends it as `["p", latitude, ...]`.
 
+A single number after the pairs is the code of the last web request that failed, for the log of the phone app.
+
 A tile that comes with a higher level than the watch asked for is shown, but the watch keeps asking for it. The
 phone app uses this to send only the route, roads and paths of the four tiles around the position first, with level 9.
 
