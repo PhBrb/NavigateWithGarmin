@@ -25,17 +25,98 @@
     <string name="watch_error">Garmin Connect is not available (%1$s). Is it installed and up to date?</string>
     <string name="watch_send_failed">Sending to %1$s failed (%2$s). The watch will ask again.</string>
 
+    <string name="help_title">How to use the watch app</string>
+    <string-array name="help_topics">
+        <item>Start</item>
+        <item>Zoom</item>
+        <item>Turn the map</item>
+        <item>Close</item>
+        <item>Move the map</item>
+        <item>Arrow in the middle</item>
+        <item>Red dot at the edge</item>
+        <item>Light blue ring at the edge</item>
+        <item>Pink line</item>
+        <item>Bar at the bottom</item>
+        <item>\"Waiting for GPS\"</item>
+        <item>\"Waiting for phone\"</item>
+        <item>\"Loading map\"</item>
+    </string-array>
+    <string-array name="help_texts">
+        <item>Open Navigate++ in the list of apps on the watch, or tap \"Open on watch\" in this app. The phone can stay in your pocket, but this app has to stay connected.</item>
+        <item>Tap twice quickly on the upper half of the screen to zoom in, or on the lower half to zoom out. There are four steps. A single tap does nothing, so you can use it to light up the screen.</item>
+        <item>Press the upper button to switch between two views: the map turns so that your direction is up, or north stays up.</item>
+        <item>Press the lower button. The watch remembers the last place, the zoom and the map around you.</item>
+        <item>This is not possible. Your position is always in the middle. To look at other places, use \"Show map on this phone\".</item>
+        <item>This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points. Green means that the position is current. Grey means that it is old or missing.</item>
+        <item>North on the map.</item>
+        <item>North according to the compass of the watch. It is only there if you switch it on under \"Debug\" in this app. If the dot is inside the ring, both agree.</item>
+        <item>Your planned route. The legend of the map on this phone explains the other lines and symbols.</item>
+        <item>The scale: 50, 100, 200 or 500 m, depending on the zoom. The two larger ones leave out details such as buildings.</item>
+        <item>There is no current position. Outdoors it can take a few minutes. The map shows the last known place.</item>
+        <item>The phone does not answer. Check that Bluetooth is on, that Garmin Connect is running, and that this app does not say \"Stopped\". The map that is already on the watch stays visible. A number in brackets is an error code that helps to find the cause.</item>
+        <item>Parts of the map are on their way from the phone.</item>
+    </string-array>
+
     <string name="route_none">No route chosen</string>
     <string name="route_unnamed">Unnamed route</string>
     <string name="route_info">%1$s, %2$.1f km</string>
     <string name="route_failed">This file could not be read as a GPX route</string>
 
-    <string name="maps_no_folder">Copy the .nwgmap files into a folder on this phone, for example Download/Maps, and choose that folder. Android does not allow choosing Download itself.</string>
+    <string name="maps_no_folder">No map yet. Get one here, or choose a folder with .nwgmap files that were made on a computer.</string>
     <string name="maps_empty">There are no .nwgmap files in this folder</string>
     <string name="maps_unreachable">The map folder can no longer be opened. Please choose it again.</string>
     <string name="maps_loading">Loading…</string>
     <string name="map_info">%1$s, %2$.1f MB, prepared %3$s</string>
     <string name="map_failed">%1$s could not be read. Maps from an older version have to be made again.</string>
+
+    <string name="make_title">Get a map</string>
+    <string name="make_where">Where?</string>
+    <string name="make_here">Around me</string>
+    <string name="make_route">Along the route</string>
+    <string name="make_place">Place, or latitude, longitude</string>
+    <string name="make_search">Search</string>
+    <string name="make_name_here">Around me</string>
+    <string name="make_area">%1$s, %2$d x %3$d km</string>
+    <string name="make_10">10 km</string>
+    <string name="make_20">20 km</string>
+    <string name="make_30">30 km</string>
+    <string name="make_50">50 km</string>
+    <string name="make_from">Data from</string>
+    <string name="make_looking">Looking for downloads…</string>
+    <string name="make_offer">%1$s (%2$s), %3$.0f MB</string>
+    <string name="make_offer_there">, already downloaded</string>
+    <string name="make_offer_part">, covers only %1$d %% of the area</string>
+    <string name="make_no_offers">Found no download for this area. Is the phone online? You can also download a region from Geofabrik in the browser, as .osm.pbf, and then use that file here.</string>
+    <string name="make_metered">This connection may cost money. Better wait for Wi-Fi.</string>
+    <string name="make_name">Name of the map</string>
+    <string name="make_keep">Keep the download for 30 days</string>
+    <string name="make_keep_info">Useful for more maps of the same region. Otherwise it is deleted as soon as the map is ready.</string>
+    <string name="make_start">Get map</string>
+    <string name="make_file">Use an .osm.pbf file on this phone</string>
+    <string name="make_page">Open the Geofabrik download page</string>
+    <string name="make_info">BBBike and Geofabrik only learn which region you download, not the area you chose. Searching for a place uses the search of Android.</string>
+    <string name="make_no_permission">Without the location you can still search for a place.</string>
+    <string name="make_no_search">This phone cannot search for places. Type latitude and longitude, for example 48.0, 7.8.</string>
+    <string name="make_search_failed">The search does not work without a connection. You can also type latitude and longitude.</string>
+    <string name="make_not_found">%1$s was not found</string>
+    <string name="make_starting">Starting…</string>
+    <string name="make_download">Downloading, %1$.0f of %2$.0f MB</string>
+    <string name="make_nodes">Reading the data, step 1 of 3</string>
+    <string name="make_ways">Drawing the map, step 2 of 3</string>
+    <string name="make_write">Saving the map, step 3 of 3</string>
+    <string name="make_background">You can leave this screen. The map is made in the background.</string>
+    <string name="make_cancel">Cancel</string>
+    <string name="make_done">%1$s is ready.</string>
+    <string name="make_failed">The map could not be made: %1$s</string>
+    <string name="make_no_memory">This phone does not have enough memory for that area. Try a smaller one.</string>
+    <string name="make_no_space">There is not enough free space. About %1$.0f MB are needed.</string>
+    <string name="make_empty">the file has nothing in this area</string>
+    <string name="make_maps">Maps made on this phone</string>
+    <string name="make_map">%1$s, %2$.1f MB</string>
+    <string name="make_delete">Delete</string>
+    <string name="make_delete_question">Delete the map %1$s?</string>
+    <string name="make_clear">Delete downloads (%1$.0f MB)</string>
+    <string name="make_channel">Making maps</string>
 
     <string name="source_watch">GPS of the watch</string>
     <string name="source_phone">GPS of this phone, saves the battery of the watch</string>
@@ -52,7 +133,7 @@
     <string name="show_route">Start of route</string>
     <string name="zoom_in">Zoom in</string>
     <string name="zoom_out">Zoom out</string>
-    <string name="map_none">No map yet. Choose a map folder on the previous screen.</string>
+    <string name="map_none">No map yet. Get one on the previous screen.</string>
     <string name="map_no_permission">Tap "My position" and allow the location to see where you are.</string>
     <string name="map_location_off">The location is switched off on this phone.</string>
     <string name="map_waiting">Waiting for GPS</string>
