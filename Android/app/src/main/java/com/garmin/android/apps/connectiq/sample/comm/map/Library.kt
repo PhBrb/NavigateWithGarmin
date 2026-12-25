@@ -14,14 +14,15 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 /**
- * The maps in the chosen folder and the current route. Files are read on a background thread,
+ * The maps made by this app, those in the chosen folder, and the current route. Files are read on a background thread,
  * [onChange] is called from there.
  */
 class Library(private val context: Context, private val onChange: () -> Unit) {
     enum class Folder { NONE, LOADING, READY, UNREACHABLE }
 
-    private data class Source(val id: String, val name: String, val size: Long, val modified: Long)
-    class LoadedMap(val fileName: String, val size: Long, val created: Long, val file: MapFile) {
+    /** [folder] is null for maps that this app has made. */
+    private data class Source(val folder: Uri?, val id: String, val name: String, val size: Long, val modified: Long)
+    class LoadedMap(val fileName: String, val size: Long, val created: Long, val isOwn: Boolean, val file: MapFile) {
         /** The area of the map in degrees. */
         val box: Box? = file.info.optJSONArray("bbox")?.takeIf { it.length() == 4 }
             ?.let { Box(it.optDouble(0), it.optDouble(1), it.optDouble(2), it.optDouble(3)) }
@@ -47,6 +48,7 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
     private val worker = Executors.newSingleThreadExecutor()
     private val settings = context.getSharedPreferences("library", Context.MODE_PRIVATE)
     private val routeFile = File(context.filesDir, "route.gpx")
+    private val ownFolder = File(context.noBackupFilesDir, "maps") // too big for the backup of Android
     private var sources: List<Source>? = null
 
     /** Looks for new, changed and removed files. */
@@ -56,6 +58,14 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
         context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         settings.edit().putString(FOLDER, uri.toString()).apply()
         reload()
+    }
+
+    /** Where a map made by this app belongs. Call [reload] after writing it. */
+    fun ownMap(name: String): File = File(ownFolder.apply { mkdirs() }, name + EXTENSION)
+
+    fun deleteOwnMap(fileName: String) = worker.execute {
+        File(ownFolder, fileName).delete()
+        load()
     }
 
     /** Keeps a copy of the route, so that it is still there after a restart. [onFailure] runs on the worker thread. */
@@ -115,14 +125,15 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
             found == null -> Folder.UNREACHABLE
             else -> Folder.READY
         }
+        val all = listOwnMaps() + found.orEmpty()
         val old = state
         var maps = old.maps
         var failed = old.failed
-        if (found != sources) {
+        if (all != sources) {
             val opened = mutableListOf<LoadedMap>()
-            failed = found.orEmpty().filter { source ->
+            failed = all.filter { source ->
                 try {
-                    opened += open(folder!!, source)
+                    opened += open(source)
                     false
                 } catch (e: Exception) {
                     Log.w(TAG, "Cannot open ${source.name}", e)
@@ -130,7 +141,7 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
                 }
             }.map { it.name }
             maps = opened
-            sources = found
+            sources = all
         }
         val routeStamp = if (route == null) 0L else routeFile.lastModified() xor routeFile.length()
         val dataId = (listOf(routeStamp) + sources.orEmpty()).hashCode() and 0x3fffffff
@@ -138,6 +149,9 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
         if (maps !== old.maps) old.maps.forEach { it.file.close() }
         onChange()
     }
+
+    private fun listOwnMaps(): List<Source> = ownFolder.listFiles().orEmpty().filter { it.name.endsWith(EXTENSION) }
+        .map { Source(null, it.path, it.name, it.length(), it.lastModified()) }.sortedBy { it.name }
 
     private fun listMaps(folder: Uri): List<Source> {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
@@ -151,16 +165,16 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
             val found = mutableListOf<Source>()
             while (it.moveToNext()) {
                 val name = it.getString(1) ?: continue
-                if (name.endsWith(".nwgmap", ignoreCase = true)) {
-                    found += Source(it.getString(0), name, it.getLong(2), it.getLong(3))
+                if (name.endsWith(EXTENSION, ignoreCase = true)) {
+                    found += Source(folder, it.getString(0), name, it.getLong(2), it.getLong(3))
                 }
             }
             found.sortedBy { map -> map.name }
         }
     }
 
-    private fun open(folder: Uri, source: Source): LoadedMap {
-        val uri = DocumentsContract.buildDocumentUriUsingTree(folder, source.id)
+    private fun open(source: Source): LoadedMap {
+        val uri = source.folder?.let { DocumentsContract.buildDocumentUriUsingTree(it, source.id) } ?: Uri.fromFile(File(source.id))
         val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: throw IOException("Cannot open file")
         try {
             val stream = FileInputStream(descriptor.fileDescriptor)
@@ -168,7 +182,7 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
                 stream.close()
                 descriptor.close()
             })
-            return LoadedMap(source.name, source.size, file.info.optLong("created") * 1000, file)
+            return LoadedMap(source.name, source.size, file.info.optLong("created") * 1000, source.folder == null, file)
         } catch (e: Exception) {
             descriptor.close()
             throw e
@@ -178,5 +192,6 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
     private companion object {
         const val TAG = "Library"
         const val FOLDER = "folder"
+        const val EXTENSION = ".nwgmap"
     }
 }

@@ -5,7 +5,10 @@ import android.os.Handler
 import android.os.Looper
 import com.garmin.android.apps.connectiq.sample.comm.link.PositionSource
 import com.garmin.android.apps.connectiq.sample.comm.link.WatchOptions
+import com.garmin.android.apps.connectiq.sample.comm.make.Downloads
+import com.garmin.android.apps.connectiq.sample.comm.make.MapJob
 import com.garmin.android.apps.connectiq.sample.comm.map.Library
+import java.io.File
 
 /** Holds what the screen and the background service share. */
 class NavigateApp : Application() {
@@ -21,6 +24,14 @@ class NavigateApp : Application() {
     var serviceRunning = false
 
     /** Change it on the main thread. */
+    var mapJob: MapJob = MapJob.Idle
+        set(value) {
+            field = value
+            notifyChanged()
+        }
+    val downloads by lazy { Downloads(File(cacheDir, "extracts"), "NavigatePlusPlus (Android app)") }
+
+    /** Change it on the main thread. */
     @Volatile
     var options = WatchOptions()
         set(value) {
@@ -28,6 +39,11 @@ class NavigateApp : Application() {
             settings.edit().putString(SOURCE, value.source.name).putBoolean(COMPASS_NORTH, value.compassNorth).apply()
             notifyChanged()
         }
+
+    /** Whether an extract stays on the phone after a map was made from it. */
+    var keepDownloads: Boolean
+        get() = settings.getBoolean(KEEP_DOWNLOADS, true)
+        set(value) = settings.edit().putBoolean(KEEP_DOWNLOADS, value).apply()
     private val settings by lazy { getSharedPreferences("watch", MODE_PRIVATE) }
 
     private val main = Handler(Looper.getMainLooper())
@@ -55,5 +71,6 @@ class NavigateApp : Application() {
     private companion object {
         const val SOURCE = "source"
         const val COMPASS_NORTH = "compass_north"
+        const val KEEP_DOWNLOADS = "keep_downloads"
     }
 }

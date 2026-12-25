@@ -1,9 +1,9 @@
 # Formats
 
-The map file, the phone app and the watch app share one tile format. The phone never has to
-understand a map: it looks tiles up and passes them on.
+The map file, the phone app and the watch app share one tile format. Once a map is made, the phone does not
+have to understand it: it looks tiles up and passes them on.
 
-If you change anything here, change `tools/prepare_map.py`, `Android/.../map/Tiles.kt`,
+If you change anything here, change `tools/prepare_map.py`, `Android/.../make`, `Android/.../map/Tiles.kt`,
 `Android/.../map/MapFile.kt` and the watch app together.
 
 ## Tiles

@@ -47,6 +47,12 @@
                 android:text="@string/stop" />
         </LinearLayout>
 
+        <Button
+            android:id="@+id/watch_help"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/help_title" />
+
         <TextView
             style="@style/TextAppearance.AppCompat.Title"
             android:layout_width="match_parent"
@@ -129,6 +135,12 @@
             android:layout_height="wrap_content"
             android:lineSpacingExtra="4dp"
             android:paddingTop="4dp" />
+
+        <Button
+            android:id="@+id/make_map"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/make_title" />
 
         <Button
             android:id="@+id/choose_folder"

@@ -5,15 +5,42 @@ the offline maps and streams the area around you to the watch. Made for the vív
 
 ## Use
 
-1. **Prepare a map on a PC.** Download an extract from [Geofabrik](https://download.geofabrik.de) and run
-   `python3 tools/prepare_map.py region.osm.pbf`. Add `--bbox west,south,east,north` for a
-   smaller area.
-2. **Copy the `.nwgmap` file to the phone**, into a folder such as `Download/Maps`.
-3. **In the phone app**, choose that folder and a GPX file. New maps in the folder are found automatically.
-4. **Open Navigate++ on the watch.** The phone can stay in your pocket.
+1. **Get a map in the phone app.** "Get a map" asks for a place or takes the route, downloads the data and makes the
+   map on the phone. After that no connection is needed. Use Wi-Fi: cities have 20 to 250 MB, regions up to several
+   hundred. The download is kept for 30 days for further maps of the same region, unless you
+   switch that off.
+2. **Choose a GPX file.**
+3. **Open Navigate++ on the watch.** The phone can stay in your pocket.
 
-On the watch, tap twice on the upper half to zoom in and twice on the lower half to zoom out. The upper button switches
-between north up and walking direction up. The red dot marks north.
+The data comes from [BBBike](https://download.bbbike.org/osm/bbbike) for cities and
+[Geofabrik](https://download.geofabrik.de) for all other regions. They see which region is downloaded, but not the
+chosen area. A `.osm.pbf` file that is already on the phone works too.
+
+Maps can also be made on a PC, for example for areas that are too big for the phone: run
+`python3 tools/prepare_map.py region.osm.pbf`, with `--bbox west,south,east,north` for a smaller area. Copy the
+`.nwgmap` file into a folder on the phone, such as `Download/Maps`, and choose that folder in the app.
+
+### On the watch
+
+| What | How it works |
+|---|---|
+| Start | Open Navigate++ in the list of apps on the watch, or tap "Open on watch" in the phone app. The phone can stay in your pocket, but the phone app has to stay connected. |
+| Zoom | Tap twice quickly on the upper half of the screen to zoom in, or on the lower half to zoom out. There are four steps. A single tap does nothing, so you can use it to light up the screen. |
+| Turn the map | Press the upper button to switch between two views: the map turns so that your direction is up, or north stays up. |
+| Close | Press the lower button. The watch remembers the last place, the zoom and the map around you. |
+| Move the map | This is not possible. Your position is always in the middle. To look at other places, use "Show map on this phone". |
+| Arrow in the middle | This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points. Green means that the position is current. Grey means that it is old or missing. |
+| Red dot at the edge | North on the map. |
+| Light blue ring at the edge | North according to the compass of the watch. It is only there if you switch it on under "Debug" in the phone app. If the dot is inside the ring, both agree. |
+| Pink line | Your planned route. The legend of the map on the phone explains the other lines and symbols. |
+| Bar at the bottom | The scale: 50, 100, 200 or 500 m, depending on the zoom. The two larger ones leave out details such as buildings. |
+| "Waiting for GPS" | There is no current position. Outdoors it can take a few minutes. The map shows the last known place. |
+| "Waiting for phone" | The phone does not answer. Check that Bluetooth is on, that Garmin Connect is running, and that the phone app does not say "Stopped". The map that is already on the watch stays visible. A number in brackets is an error code that helps to find the cause. |
+| "Loading map" | Parts of the map are on their way from the phone. |
+
+The phone app shows the same under "How to use the watch app".
+
+### On the phone
 
 "Show map on this phone" opens the same map and route on the phone, with the phone's own GPS. It works without
 the watch. Its legend explains the symbols and hides what you do not need, on the phone only.
@@ -29,6 +56,10 @@ the watch. Its legend explains the symbols and hides what you do not need, on th
 Android installs a new version over the old one only if both are signed with the same key and `versionCode` in
 `Android/gradle.properties` is higher. So raise it for every version you hand out, and build with the same
 `~/.android/debug.keystore` each time. The key does not belong in this repository.
+
+The phone app has its own version of the map script in `Android/.../make`. Both have to give the same tiles, which
+the tests of the app check with a map of an invented town. After a change to the script, run
+`python3 tools/tests/test_prepare_map.py --write-sample` and change the app until its tests pass again.
 
 [docs/FORMATS.md](docs/FORMATS.md) describes the map file and the messages.
 

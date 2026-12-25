@@ -91,10 +91,12 @@ class MapFile(private val channel: FileChannel, private val owner: Closeable = c
     companion object {
         private const val MAGIC_SIZE = 8
 
+        val MAGIC = "NWGMAP5\n".toByteArray()
+
         /** Version 5 only added classes. */
-        private val MAGICS = listOf("NWGMAP5\n", "NWGMAP4\n").map { it.toByteArray() }
-        private const val ENTRY_SIZE = 20
-        private const val BLOCK = 16
+        private val MAGICS = listOf(MAGIC, "NWGMAP4\n".toByteArray())
+        const val ENTRY_SIZE = 20
+        const val BLOCK = 16
         private const val CACHED_BLOCKS = 12     // as many as the map screen shows when zoomed out
         private const val MAX_READ = 64 shl 20
     }

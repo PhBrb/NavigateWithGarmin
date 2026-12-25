@@ -65,6 +65,8 @@ class MainActivity : AppCompatActivity() {
         onClick(R.id.remove_route) { app.library.removeRoute() }
         onClick(R.id.choose_folder) { pickFolder.launch(null) }
 
+        onClick(R.id.watch_help) { startActivity(Intent(this, HelpActivity::class.java)) }
+        onClick(R.id.make_map) { startActivity(Intent(this, MakeMapActivity::class.java)) }
         onClick(R.id.open_map) { startActivity(Intent(this, MapActivity::class.java)) }
 
         findViewById<CompoundButton>(R.id.compass_north).apply {
@@ -126,18 +128,17 @@ class MainActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.remove_route).isEnabled = route != null
 
-        findViewById<TextView>(R.id.map_status).text = when (state.folder) {
-            Library.Folder.LOADING -> getString(R.string.maps_loading)
-            Library.Folder.NONE -> getString(R.string.maps_no_folder)
-            Library.Folder.UNREACHABLE -> getString(R.string.maps_unreachable)
-            Library.Folder.READY -> {
-                val date = DateFormat.getDateInstance(DateFormat.MEDIUM)
-                val lines = state.maps.map {
-                    getString(R.string.map_info, it.fileName, it.size / 1e6, date.format(Date(it.created)))
-                } + state.failed.map { getString(R.string.map_failed, it) }
-                lines.joinToString("\n").ifEmpty { getString(R.string.maps_empty) }
-            }
+        val date = DateFormat.getDateInstance(DateFormat.MEDIUM)
+        val lines = state.maps.map {
+            getString(R.string.map_info, it.fileName.removeSuffix(".nwgmap"), it.size / 1e6, date.format(Date(it.created)))
+        } + state.failed.map { getString(R.string.map_failed, it) }
+        val folder = when (state.folder) {
+            Library.Folder.LOADING -> R.string.maps_loading
+            Library.Folder.NONE -> if (lines.isEmpty()) R.string.maps_no_folder else null
+            Library.Folder.UNREACHABLE -> R.string.maps_unreachable
+            Library.Folder.READY -> if (lines.isEmpty()) R.string.maps_empty else null
         }
+        findViewById<TextView>(R.id.map_status).text = (lines + listOfNotNull(folder?.let(::getString))).joinToString("\n")
     }
 
     private companion object {
