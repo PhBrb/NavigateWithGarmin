@@ -216,6 +216,10 @@ class NavigateView extends WatchUi.View {
     }
 
     private function refresh() as Void {
+        var renderer = _renderer;
+        if (renderer != null && renderer.isAdding()) {
+            return;     // the finished tile refreshes the screen in a moment
+        }
         if (!_isScreenOff && hasChanged()) {
             WatchUi.requestUpdate();
         }
