@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Base64
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -66,7 +67,8 @@ class WatchService : Service() {
                     showActive()
                     wakePosition(request)
                 }
-                messageFor(request)
+                val entry = app.loadLog.onRequest(request, byMessage = false, phoneState())
+                messageFor(request).also { app.loadLog.onAnswer(entry, it) }
             }
         } catch (e: IOException) {
             Log.w(TAG, "Port ${LocalServer.PORT} is taken, only messages will work", e)
@@ -134,7 +136,10 @@ class WatchService : Service() {
         for (device in devices) {
             connectIQ.registerForDeviceEvents(device) { changed, status -> main.post { onStatus(changed, status) } }
             connectIQ.registerForAppEvents(device, watchApp) { from, _, message, _ ->
-                Protocol.parseRequest(message)?.let { request -> main.post { answer(from, request) } }
+                Protocol.parseRequest(message)?.let { request ->
+                    val entry = app.loadLog.onRequest(request, byMessage = true, phoneState())
+                    main.post { answer(from, request, entry) }
+                }
             }
             onStatus(device, connectIQ.getDeviceStatus(device))
         }
@@ -167,11 +172,11 @@ class WatchService : Service() {
         false
     }
 
-    private fun answer(device: IQDevice, request: Protocol.Request) {
+    private fun answer(device: IQDevice, request: Protocol.Request, entry: LoadLog.Entry?) {
         if (stopped) return
         wakePosition(request)
         if (sending) { // the newest request replaces an older one that is still waiting
-            waiting = { answer(device, request) }
+            waiting = { answer(device, request, entry) }
             return
         }
         if (request.tiles.isEmpty() && request.dataId == dataId()) {
@@ -184,8 +189,20 @@ class WatchService : Service() {
         sending = true
         worker.execute {
             val message = messageFor(request)
-            main.post { transmit(device, message) { showActive() } }
+            app.loadLog.onAnswer(entry, message)
+            main.post {
+                transmit(device, message) {
+                    app.loadLog.onDelivered(entry)
+                    showActive()
+                }
+            }
         }
+    }
+
+    /** What may slow the phone down. */
+    private fun phoneState(): String {
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        return "screen " + (if (power.isInteractive) "on" else "off") + if (power.isPowerSaveMode) " battery saver" else ""
     }
 
     private fun dataId() = Protocol.dataId(app.library.state.dataId, app.options)

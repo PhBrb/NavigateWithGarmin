@@ -3,6 +3,7 @@ package com.garmin.android.apps.connectiq.sample.comm
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.net.Uri
@@ -91,8 +92,12 @@ class MainActivity : AppCompatActivity() {
         onClick(R.id.make_map) { startActivity(Intent(this, MakeMapActivity::class.java)) }
         onClick(R.id.open_map) { startActivity(Intent(this, MapActivity::class.java)) }
 
-        findViewById<TextView>(R.id.version).text =
-            getString(R.string.version, packageManager.getPackageInfo(packageName, 0).versionName)
+        findViewById<TextView>(R.id.version).text = getString(R.string.version, versionOf(packageName))
+        onClick(R.id.share_loads) { shareLoads() }
+        onClick(R.id.clear_loads) {
+            app.loadLog.clear()
+            show()
+        }
 
         findViewById<CompoundButton>(R.id.compass_north).apply {
             isChecked = app.options.compassNorth
@@ -147,7 +152,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun versionOf(name: String) = try {
+        packageManager.getPackageInfo(name, 0).versionName
+    } catch (e: PackageManager.NameNotFoundException) {
+        "?"
+    }
+
+    private fun shareLoads() {
+        val about = "Navigate++ ${versionOf(packageName)}, Garmin Connect ${versionOf(GARMIN_CONNECT)}, " +
+            "Android ${Build.VERSION.RELEASE}, roads first ${if (app.options.roadsFirst) "on" else "off"}"
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, getString(R.string.loads_subject))
+            .putExtra(Intent.EXTRA_TEXT, about + "\n" + app.loadLog.text())
+        startActivity(Intent.createChooser(send, null))
+    }
+
+    private fun showLoads() {
+        val loads = app.loadLog.summary()
+        findViewById<TextView>(R.id.loads).text = if (loads == null) {
+            getString(R.string.loads_none)
+        } else {
+            getString(
+                R.string.loads_summary, loads.answers, loads.bytes / 1000.0, loads.prepareMs / 1000.0,
+                loads.nextMs / 1000.0, loads.slowestMs / 1000.0, loads.bytesPerSecond / 1000.0
+            )
+        }
+    }
+
     private fun show() {
+        showLoads()
         val state = app.library.state
         findViewById<TextView>(R.id.watch_status).text = app.watchStatus
         findViewById<Button>(R.id.start_stop).apply {
@@ -185,6 +218,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private companion object {
+        const val GARMIN_CONNECT = "com.garmin.android.apps.connectmobile"
         const val STOPPED_COLOR = 0xFFC62828.toInt()
         val SOURCES = mapOf(
             PositionSource.WATCH to R.id.source_watch,

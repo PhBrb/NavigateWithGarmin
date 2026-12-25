@@ -1,5 +1,6 @@
 package com.garmin.android.apps.connectiq.sample.comm
 
+import com.garmin.android.apps.connectiq.sample.comm.link.LoadLog
 import com.garmin.android.apps.connectiq.sample.comm.link.LocalServer
 import com.garmin.android.apps.connectiq.sample.comm.link.Protocol
 import com.garmin.android.apps.connectiq.sample.comm.link.RoadsFirst
@@ -153,6 +154,36 @@ class MapAndRouteTest {
         val small = Protocol.answer(99, request, { _, _ -> path + forest }, encode, roadsFirst = roadsFirst)
         assertEquals("small tiles fit in one message", 0, small[2])
     }
+
+    @Test
+    fun measuresLoading() {
+        var now = 0L
+        val log = LoadLog({ now }, { 0L })
+        val request = { tiles: List<Int> -> Protocol.parseRequest(listOf("q", 4, 99, 0, 2600, 5130) + tiles)!! }
+        fun load(tiles: List<Int>, sent: Int, prepare: Long, transfer: Long) {
+            val entry = log.onRequest(request(tiles), byMessage = false, "screen on")
+            now += prepare
+            log.onAnswer(entry, listOf<Any>("t", 99, 0) + (1..sent).flatMap { listOf(10, 20, "x".repeat(992)) })
+            now += transfer
+        }
+        assertNull(log.summary())
+        load(listOf(10, 20, 11, 20, 12, 20), sent = 1, prepare = 10, transfer = 1000)
+        assertNull("news are not measured", log.onRequest(request(emptyList()), byMessage = false, ""))
+        load(listOf(11, 20, 12, 20), sent = 1, prepare = 20, transfer = 3000)
+        load(listOf(12, 20), sent = 1, prepare = 30, transfer = 50_000) // now the watch has everything
+        load(listOf(13, 20, 14, 20), sent = 1, prepare = 40, transfer = 100_000) // too long, the watch app was closed
+        load(listOf(14, 20), sent = 1, prepare = 50, transfer = 0)
+
+        val summary = log.summary()!!
+        assertEquals(2, summary.answers)
+        assertEquals(3000L, summary.slowestMs)
+        assertEquals(500, summary.bytesPerSecond, 10)
+        val text = log.text()
+        assertEquals(1 + 5, text.lines().size)
+        assertTrue(text.lines()[2].endsWith("web,tiles,0,2,1,1006,20,,3000,yes,screen on"))
+    }
+
+    private fun assertEquals(expected: Int, actual: Int, delta: Int) = assertEquals(expected.toDouble(), actual.toDouble(), delta.toDouble())
 
     @Test
     fun watchGetsTheStylesFirst() {

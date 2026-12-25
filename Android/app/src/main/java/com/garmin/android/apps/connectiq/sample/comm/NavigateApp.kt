@@ -3,6 +3,8 @@ package com.garmin.android.apps.connectiq.sample.comm
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import com.garmin.android.apps.connectiq.sample.comm.link.LoadLog
 import com.garmin.android.apps.connectiq.sample.comm.link.PositionSource
 import com.garmin.android.apps.connectiq.sample.comm.link.WatchOptions
 import com.garmin.android.apps.connectiq.sample.comm.make.Downloads
@@ -31,6 +33,8 @@ class NavigateApp : Application() {
             }
         }
     var serviceRunning = false
+
+    val loadLog = LoadLog(SystemClock::elapsedRealtime)
 
     /** Change it on the main thread. */
     var mapJob: MapJob = MapJob.Idle

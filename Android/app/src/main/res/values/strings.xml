@@ -122,6 +122,12 @@
     <string name="source_phone">GPS of this phone, saves the battery of the watch</string>
     <string name="source_both">Both together, for a better position</string>
     <string name="source_info">With the GPS of this phone, the watch turns on its own GPS when it gets no position from the phone for 25 seconds.</string>
+    <string name="loads_none">Map loading speed: nothing measured yet. It is measured while the watch loads several map tiles in a row.</string>
+    <string name="loads_summary">Map loading speed: %1$d answers with %2$.0f kB.\nPreparing an answer on this phone: %3$.2f s\nSending it, until the watch asks for more: %4$.1f s, at most %5$.1f s\nThat is %6$.1f kB per second.</string>
+    <string name="loads_info">Times are the middle value of all answers. The details hold the time of day and sizes, but no places, route or map names.</string>
+    <string name="loads_subject">Navigate++ map loading speed</string>
+    <string name="share_loads">Share details</string>
+    <string name="clear_loads">Start over</string>
     <string name="version">Version %1$s</string>
     <string name="phone_gps_not_used">GPS of this phone: not used.</string>
     <string name="phone_gps_stopped">GPS of this phone: off, because the connection to the watch is stopped. Tap \"Connect\" above.</string>
