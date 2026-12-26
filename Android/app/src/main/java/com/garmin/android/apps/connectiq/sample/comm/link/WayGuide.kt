@@ -57,10 +57,11 @@ class WayGuide(
             this.route = route
             leftAt = null
             reset()
+            if (state != NOTHING) change(NOTHING)   // what was said was about the other route
         }
-        if (route == null) return
         val here = Route.LatLon(lat, lon)
         this.here = here
+        if (route == null) return
         this.distance = distance
         if (distance <= NEAR) leftAt = along
         val now = clock()
@@ -168,7 +169,7 @@ class WayGuide(
 
     /** The state without the way itself, which goes with every answer: state, seconds until the watch asks again, id, text. */
     @Synchronized
-    fun summary(): List<Any>? = if (route == null || here == null) null else listOf(state, seconds(), id, text)
+    fun summary(): List<Any>? = if (here == null) null else listOf(state, seconds(), id, text)
 
     /** The answer to a question of the watch about the way. */
     @Synchronized
@@ -187,8 +188,9 @@ class WayGuide(
         }
     }
 
-    /** Often enough to notice soon that somebody leaves the route, and rarely while they cannot be far from it. */
+    /** 0 for no wish. Often enough to notice soon that somebody leaves the route, and rarely while they cannot be far from it. */
     private fun seconds() = when {
+        route == null -> 0      // the watch still has to hear that an older way is gone, but need not ask again
         state == SEARCHING -> 2
         state == WAY -> 10
         state == ASK -> 30

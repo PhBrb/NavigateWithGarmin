@@ -124,6 +124,26 @@ class WayBackTest {
     }
 
     @Test
+    fun endsWhenTheRouteIsDeselected() {
+        val here = place(1000, 800)
+        for (answers in listOf(false, true)) {
+            val walk = Walk(walkMap)
+            walk.to(1000, 780)
+            assertEquals(WayGuide.ASK, walk.to(1000, 800))
+            if (answers) {
+                walk.guide.onAnswer(WayGuide.YES)
+                walk.search()
+                assertEquals(WayGuide.WAY, walk.state())
+            }
+            val before = walk.id()
+            walk.guide.onPosition(null, here.lat, here.lon, 0.0, null)
+            // The watch must hear of it, but has no reason to ask again.
+            assertEquals(listOf(WayGuide.NOTHING, 0), walk.guide.summary()!!.take(2))
+            assertTrue(walk.id() != before)
+        }
+    }
+
+    @Test
     fun givesUpAtItsLimits() {
         val map = mapOf(routePath, 3 to listOf(1000 to 0, 1000 to 700))
         assertEquals(WayBack.Failure.LIMIT, find(map, 1000, 700, limits = WayBack.Limits(milliseconds = -1)).failure)

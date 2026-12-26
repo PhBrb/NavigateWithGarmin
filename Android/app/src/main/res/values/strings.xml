@@ -3,7 +3,7 @@
     <string name="app_name">Navigate++</string>
 
     <string name="section_watch">Watch</string>
-    <string name="section_route">Route</string>
+    <string name="section_route">Routes</string>
     <string name="section_maps">Maps</string>
     <string name="section_position">Position on the watch</string>
     <string name="section_debug">Debug</string>
@@ -11,8 +11,10 @@
     <string name="open_on_watch">Open on watch</string>
     <string name="start">Connect</string>
     <string name="stop">Stop</string>
-    <string name="choose_route">Choose GPX file</string>
+    <string name="choose_route">Add GPX file</string>
     <string name="remove_route">Remove</string>
+    <string name="remove_route_name">Remove %1$s</string>
+    <string name="remove_route_question">Remove the route %1$s from this app? The file you added it from stays.</string>
     <string name="choose_folder">Choose map folder</string>
 
     <string name="watch_stopped">Stopped</string>
@@ -63,7 +65,9 @@
         <item>Parts of the map are on their way from the phone.</item>
     </string-array>
 
-    <string name="route_none">No route chosen</string>
+    <string name="route_empty">No routes yet. Add a GPX file to see your path on the map.</string>
+    <string name="route_none">No route selected. The map works without one.</string>
+    <string name="route_selected">Tap the selected route again to have no route.</string>
     <string name="route_unnamed">Unnamed route</string>
     <string name="route_info">%1$s, %2$.1f km</string>
     <string name="route_failed">This file could not be read as a GPX route</string>

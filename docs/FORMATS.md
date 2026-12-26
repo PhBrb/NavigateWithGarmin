@@ -121,7 +121,7 @@ to web requests. When the watch asks by message and lacks no tiles, it sends the
 | 3 | there is a way |
 | 4 | there is no way, the text says so |
 
-seconds is how soon the watch should ask again. id changes with everything new, so the watch notices what it has already shown.
+seconds is how soon the watch should ask again, 0 without a route. id changes with everything new, so the watch notices what it has already shown.
 `q=4,dataId,7,px,py,answer` tells what the person has chosen: 0 no way, 1 a way, or 2 to only get the way of state 3.
 The answer is `["w",state,seconds,id,text]`, and with state 3 also `colour,width,x,y,x,y,...` with the points in 1/4096 of a tile.
 

@@ -126,27 +126,22 @@
 
         <TextView
             android:id="@+id/route_status"
-            style="@style/TextAppearance.AppCompat.Body1"
+            style="@style/TextAppearance.AppCompat.Caption"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingTop="4dp" />
 
         <LinearLayout
+            android:id="@+id/routes"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
 
-            <Button
-                android:id="@+id/choose_route"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/choose_route" />
-
-            <Button
-                android:id="@+id/remove_route"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/remove_route" />
-        </LinearLayout>
+        <Button
+            android:id="@+id/choose_route"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/choose_route" />
 
         <TextView
             style="@style/TextAppearance.AppCompat.Title"
