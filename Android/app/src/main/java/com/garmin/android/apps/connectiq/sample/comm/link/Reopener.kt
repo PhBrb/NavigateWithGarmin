@@ -17,7 +17,10 @@ class Reopener(private val clock: () -> Long) {
 
     private val track = ArrayDeque<Fix>()
     private var lastContact = 0L
-    private var offers = 0
+
+    /** How often it was offered since the last contact. */
+    var offers = 0
+        private set
 
     /** When to call [check], or null if there is nothing to wait for. */
     var due: Long? = null
@@ -78,8 +81,8 @@ class Reopener(private val clock: () -> Long) {
     }
 
     companion object {
-        /** An open app asks at least once a minute, and once more after a request that got lost. */
-        const val SILENCE_MS = 100_000L
+        /** An open app asks at least every 30 seconds, and once more after a request that got lost. */
+        const val SILENCE_MS = 70_000L
         const val PAUSE_MS = 120_000L
         const val MAX_OFFERS = 3
         const val GIVE_UP_MS = 1_200_000L

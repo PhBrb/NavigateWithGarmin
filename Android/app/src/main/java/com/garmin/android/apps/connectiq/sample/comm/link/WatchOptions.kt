@@ -13,6 +13,6 @@ data class WatchOptions(
     /** See [RoadsFirst]. This is no part of the styles. */
     val roadsFirst: Boolean = true,
 
-    /** See [Reopener]. This is no part of the styles either. */
+    /** See [Reopener]. */
     val reopen: Boolean = true
 )

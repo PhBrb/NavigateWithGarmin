@@ -87,7 +87,8 @@ private class StyleTable(private val inMetres: Boolean, options: WatchOptions) {
         out.write(LAYERS)
         color(out, 0x000000)    // background
         // Seconds after which the watch asks for news, even if it has all tiles. The answer brings the position.
-        short(if (options.source == PositionSource.WATCH) 60 else 4)
+        // It is also how the phone notices that the app is gone, see Reopener.
+        short(if (options.source != PositionSource.WATCH) 4 else if (options.reopen) 30 else 60)
         out.write(1)            // zoom level at the start
         out.write(4)
         zoom(60, 50, 0)

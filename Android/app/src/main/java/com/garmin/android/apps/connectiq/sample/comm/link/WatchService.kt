@@ -18,6 +18,7 @@ import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.garmin.android.apps.connectiq.sample.comm.MainActivity
 import com.garmin.android.apps.connectiq.sample.comm.NavigateApp
@@ -46,6 +47,7 @@ class WatchService : Service() {
     private lateinit var position: PhonePosition
     private val roadsFirst = RoadsFirst()
     private val reopener = Reopener(SystemClock::elapsedRealtime)
+    private val notifyClosed = Runnable { if (!stopped) notifyClosed() }
     private val checkReopen = Runnable { checkReopener() }
     private val reopenAlarm =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) AlarmManager.OnAlarmListener { checkReopener() } else null
@@ -359,6 +361,8 @@ class WatchService : Service() {
     private fun onContact(position: Tiles.Point?, goodbye: Boolean = false) {
         if (stopped) return
         if (goodbye) reopener.onGoodbye() else reopener.onContact(position)
+        main.removeCallbacks(notifyClosed)
+        NotificationManagerCompat.from(this).cancel(CLOSED_NOTIFICATION)
         scheduleReopener()
     }
 
@@ -401,8 +405,44 @@ class WatchService : Service() {
                 if (status == ConnectIQ.IQOpenApplicationStatus.APP_IS_ALREADY_RUNNING) {
                     reopener.onStillOpen()
                     scheduleReopener()
+                } else if (reopener.offers == 1) {
+                    // On the watch it would cover the question, so it leaves some time to answer that.
+                    val delay = if (status == ConnectIQ.IQOpenApplicationStatus.PROMPT_SHOWN_ON_DEVICE) PROMPT_MS else 0
+                    val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+                    power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NavigatePlusPlus:closed").acquire(delay + 1000)
+                    main.postDelayed(notifyClosed, delay)
                 }
             }
+        }
+    }
+
+    /** Garmin Connect shows the notifications of the phone on the watch, together with their buttons. */
+    private fun notifyClosed() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(
+                CLOSED_CHANNEL, getString(R.string.reopen_channel), NotificationManager.IMPORTANCE_HIGH
+            ))
+        }
+        val intent = Intent(this, WatchService::class.java).setAction(ACTION_OPEN)
+        val open = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(this, 1, intent, PendingIntent.FLAG_IMMUTABLE)
+        } else {
+            PendingIntent.getService(this, 1, intent, PendingIntent.FLAG_IMMUTABLE)
+        }
+        val notification = NotificationCompat.Builder(this, CLOSED_CHANNEL)
+            .setContentTitle(getString(R.string.reopen_title))
+            .setContentText(getString(R.string.reopen_text))
+            .setSmallIcon(R.drawable.ic_notification)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(open)
+            .addAction(R.drawable.ic_notification, getString(R.string.reopen_action), open)
+            .setTimeoutAfter(Reopener.GIVE_UP_MS)
+            .build()
+        try {
+            NotificationManagerCompat.from(this).notify(CLOSED_NOTIFICATION, notification)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Not allowed to notify", e)
         }
     }
 
@@ -441,6 +481,9 @@ class WatchService : Service() {
     companion object {
         private const val TAG = "WatchService"
         private const val CHANNEL = "watch"
+        private const val CLOSED_CHANNEL = "closed"
+        private const val CLOSED_NOTIFICATION = 3
+        private const val PROMPT_MS = 15_000L
         private const val ACTION_OPEN = "open"
         private const val ACTION_TEST_WEB = "test web"
 
