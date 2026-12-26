@@ -151,7 +151,7 @@ class MakeMapService : Service() {
             .setContentTitle(getString(R.string.make_title))
             .setContentText(text)
             .setProgress(100, percent.coerceAtLeast(0), percent < 0)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentIntent(open)
             .setOngoing(true)
             .build()
