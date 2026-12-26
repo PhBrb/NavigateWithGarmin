@@ -148,8 +148,8 @@
     <string name="phone_gps_rough">GPS of this phone: on, still searching. Until then the watch gets a rough position from Wi-Fi and mobile networks, accurate to about %1$d m.</string>
     <string name="phone_gps_working">GPS of this phone: on, accurate to about %1$d m. The watch gets this position.</string>
     <string name="section_loading">Loading the map on the watch</string>
-    <string name="roads_first">Send roads and paths first</string>
-    <string name="roads_first_info">The four map tiles around you appear on the watch with only the route, roads and paths, and get everything else right after.</string>
+    <string name="roads_first">Send roads and paths first by message</string>
+    <string name="roads_first_info">The four map tiles around you appear on the watch with only the route, roads and paths, and get everything else right after. This is only for messages, which are slow. Web requests bring whole tiles at once.</string>
     <string name="source_no_permission">Without the precise location the watch can only use its own GPS.</string>
 
     <string name="compass_north">Show compass north on the watch</string>
