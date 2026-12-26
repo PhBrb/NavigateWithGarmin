@@ -101,6 +101,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<TextView>(R.id.version).text = getString(R.string.version, versionOf(packageName))
         onClick(R.id.share_loads) { shareLoads() }
+        onClick(R.id.try_reopen) { WatchService.tryNotification(this) }
         onClick(R.id.web_test) { WatchService.testWeb(this) }
         onClick(R.id.clear_loads) {
             app.loadLog.clear()

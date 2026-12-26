@@ -125,6 +125,7 @@ class WatchService : Service() {
         app.phonePosition = positionStatus()
         if (intent?.action == ACTION_OPEN && ready) openOnWatch()
         if (intent?.action == ACTION_TEST_WEB) startTest()
+        if (intent?.action == ACTION_NOTIFY) notifyClosed()
         return START_STICKY
     }
 
@@ -397,20 +398,21 @@ class WatchService : Service() {
     }
 
     private fun offerToReopen(device: IQDevice) = guarded {
+        if (reopener.offers == 1) {
+            // On the watch the notification would cover the question, so it leaves some time to answer that.
+            val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+            power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NavigatePlusPlus:closed").acquire(PROMPT_MS + 1000)
+            main.postDelayed(notifyClosed, PROMPT_MS)
+        }
         connectIQ.openApplication(device, watchApp) { _, _, status ->
             main.post {
                 if (stopped) return@post
                 val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
                 app.loadLog.note("Watch app quiet during a walk, offered to reopen it at $time: ${status.name}")
                 if (status == ConnectIQ.IQOpenApplicationStatus.APP_IS_ALREADY_RUNNING) {
+                    main.removeCallbacks(notifyClosed)
                     reopener.onStillOpen()
                     scheduleReopener()
-                } else if (reopener.offers == 1) {
-                    // On the watch it would cover the question, so it leaves some time to answer that.
-                    val delay = if (status == ConnectIQ.IQOpenApplicationStatus.PROMPT_SHOWN_ON_DEVICE) PROMPT_MS else 0
-                    val power = getSystemService(Context.POWER_SERVICE) as PowerManager
-                    power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NavigatePlusPlus:closed").acquire(delay + 1000)
-                    main.postDelayed(notifyClosed, delay)
                 }
             }
         }
@@ -486,6 +488,7 @@ class WatchService : Service() {
         private const val PROMPT_MS = 15_000L
         private const val ACTION_OPEN = "open"
         private const val ACTION_TEST_WEB = "test web"
+        private const val ACTION_NOTIFY = "notify"
 
         /** Four messages without an answer take the watch about 90 seconds. */
         private const val TEST_MS = 180_000L
@@ -500,6 +503,11 @@ class WatchService : Service() {
 
         fun testWeb(context: Context) = ContextCompat.startForegroundService(
             context, Intent(context, WatchService::class.java).setAction(ACTION_TEST_WEB)
+        )
+
+        /** Shows the notification about a closed watch app, to try it. */
+        fun tryNotification(context: Context) = ContextCompat.startForegroundService(
+            context, Intent(context, WatchService::class.java).setAction(ACTION_NOTIFY)
         )
 
         fun stop(context: Context) {
