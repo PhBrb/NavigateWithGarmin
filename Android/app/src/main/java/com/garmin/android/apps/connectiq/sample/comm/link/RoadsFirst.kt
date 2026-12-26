@@ -5,6 +5,7 @@ import kotlin.math.floor
 
 /**
  * Sends the route, roads and paths of the four tiles around the position before everything else in them.
+ * It costs an extra answer and draws these tiles twice, so it only pays off for messages, which are slow.
  *
  * This needs no help from the watch: a tile with a higher level than it asked for is drawn, but still counts
  * as missing, so the watch asks for the whole tile next. Can be used on any thread.

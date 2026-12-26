@@ -77,7 +77,7 @@ class WatchService : Service() {
                     onWebRequest(request)
                 }
                 val entry = app.loadLog.onRequest(request, byMessage = false, phoneState())
-                messageFor(request).also { app.loadLog.onAnswer(entry, it) }
+                messageFor(request, byMessage = false).also { app.loadLog.onAnswer(entry, it) }
             }
         } catch (e: IOException) {
             Log.w(TAG, "Port ${LocalServer.PORT} is taken, only messages will work", e)
@@ -248,7 +248,7 @@ class WatchService : Service() {
         }
         sending = true
         worker.execute {
-            val message = messageFor(request)
+            val message = messageFor(request, byMessage = true)
             app.loadLog.onAnswer(entry, message)
             main.post {
                 transmit(device, message) {
@@ -267,7 +267,7 @@ class WatchService : Service() {
 
     private fun dataId() = Protocol.dataId(app.library.state.dataId, app.options)
 
-    private fun messageFor(request: Protocol.Request): List<Any> {
+    private fun messageFor(request: Protocol.Request, byMessage: Boolean): List<Any> {
         app.infoPage.onPosition(app.library.state.route, request.position)
         val dataId = dataId()
         val wayAnswer = request.wayAnswer
@@ -277,7 +277,7 @@ class WatchService : Service() {
         }
         if (request.wantsInfo && request.dataId == dataId) return Protocol.infoMessage(dataId, app.infoPage.lines(request.speed))
         return Protocol.answer(dataId, request, app.library::tile, { Base64.encodeToString(it, Base64.NO_WRAP) }, app.options,
-            roadsFirst.takeIf { app.options.roadsFirst })
+            roadsFirst.takeIf { byMessage && app.options.roadsFirst }) // web requests are fast without it
     }
 
     /** Whether there is something to say about a way back. A question about it already gets it as the answer. */
