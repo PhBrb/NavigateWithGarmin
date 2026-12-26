@@ -9,7 +9,7 @@ the offline maps and streams the area around you to the watch. Made for the vív
    map on the phone. After that no connection is needed. Use Wi-Fi: cities have 20 to 250 MB, regions up to several
    hundred. The download is kept for 30 days for further maps of the same region, unless you
    switch that off.
-2. **Choose a GPX file.**
+2. **Add your GPX files.** The app keeps them all, and the selected one is shown. Tap it again to have only the map.
 3. **Open Navigate++ on the watch.** The phone can stay in your pocket.
 
 The data comes from [BBBike](https://download.bbbike.org/osm/bbbike) for cities and

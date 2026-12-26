@@ -5,8 +5,10 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import android.provider.OpenableColumns
 import android.util.Log
 import com.garmin.android.apps.connectiq.sample.comm.route.Route
+import com.garmin.android.apps.connectiq.sample.comm.route.RouteFiles
 import java.io.Closeable
 import java.io.File
 import java.io.FileInputStream
@@ -14,7 +16,7 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 /**
- * The maps made by this app, those in the chosen folder, and the current route. Files are read on a background thread,
+ * The maps made by this app, those in the chosen folder, and the routes. Files are read on a background thread,
  * [onChange] is called from there.
  */
 class Library(private val context: Context, private val onChange: () -> Unit) {
@@ -37,6 +39,8 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
         val folder: Folder = Folder.LOADING,
         val maps: List<LoadedMap> = emptyList(),
         val failed: List<String> = emptyList(),
+        val routes: List<RouteFiles.Entry> = emptyList(),
+        val selectedRoute: String? = null, // its file name
         val route: Route? = null,
         val dataId: Int = 0
     )
@@ -47,7 +51,8 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
 
     private val worker = Executors.newSingleThreadExecutor()
     private val settings = context.getSharedPreferences("library", Context.MODE_PRIVATE)
-    private val routeFile = File(context.filesDir, "route.gpx")
+    private val routes = RouteFiles(File(context.filesDir, "routes"), File(context.filesDir, "route.gpx"),
+        { settings.getString(ROUTE, null) }, { settings.edit().putString(ROUTE, it).apply() })
     private val ownFolder = File(context.noBackupFilesDir, "maps") // too big for the backup of Android
     private var sources: List<Source>? = null
 
@@ -68,26 +73,35 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
         load()
     }
 
-    /** Keeps a copy of the route, so that it is still there after a restart. [onFailure] runs on the worker thread. */
-    fun chooseRoute(uri: Uri, onFailure: () -> Unit) = worker.execute {
-        val copy = File(context.cacheDir, "route.gpx")
+    /** Keeps a copy of the route and selects it. [onFailure] runs on the worker thread. */
+    fun addRoute(uri: Uri, onFailure: () -> Unit) = worker.execute {
         try {
-            val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open file")
-            input.use { from -> copy.outputStream().use { from.copyTo(it) } }
-            copy.inputStream().use { Route.parse(it) }
-            copy.copyTo(routeFile, overwrite = true)
+            routes.add(displayName(uri) ?: "") {
+                context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open file")
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Route not readable", e)
             onFailure()
-        } finally {
-            copy.delete()
         }
         load()
     }
 
-    fun removeRoute() = worker.execute {
-        routeFile.delete()
+    /** Null selects no route. */
+    fun selectRoute(fileName: String?) = worker.execute {
+        routes.select(fileName)
         load()
+    }
+
+    fun removeRoute(fileName: String) = worker.execute {
+        routes.remove(fileName)
+        load()
+    }
+
+    private fun displayName(uri: Uri): String? = try {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+    } catch (e: RuntimeException) { // only the name is missing then
+        null
     }
 
     /** All shapes of a tile, the route first. */
@@ -107,12 +121,8 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
     }
 
     private fun load() {
-        val route = try {
-            if (routeFile.exists()) routeFile.inputStream().use { Route.parse(it) } else null
-        } catch (e: Exception) {
-            Log.w(TAG, "Stored route not readable", e)
-            null
-        }
+        val entries = routes.list()
+        val route = routes.route
         val folder = settings.getString(FOLDER, null)?.let(Uri::parse)
         val found = try {
             if (folder == null) emptyList() else listMaps(folder)
@@ -143,9 +153,8 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
             maps = opened
             sources = all
         }
-        val routeStamp = if (route == null) 0L else routeFile.lastModified() xor routeFile.length()
-        val dataId = (listOf(routeStamp) + sources.orEmpty()).hashCode() and 0x3fffffff
-        state = State(status, maps, failed, route, dataId)
+        val dataId = (listOf(routes.stamp) + sources.orEmpty()).hashCode() and 0x3fffffff
+        state = State(status, maps, failed, entries, settings.getString(ROUTE, null).takeIf { route != null }, route, dataId)
         if (maps !== old.maps) old.maps.forEach { it.file.close() }
         onChange()
     }
@@ -192,6 +201,7 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
     private companion object {
         const val TAG = "Library"
         const val FOLDER = "folder"
+        const val ROUTE = "route"
         const val EXTENSION = ".nwgmap"
     }
 }
