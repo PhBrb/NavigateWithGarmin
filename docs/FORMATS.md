@@ -102,8 +102,10 @@ A position is `[latitude, longitude, accuracy, speed, course, age]`: 1e-7 degree
 A single number after the pairs is the code of the last web request that failed, for the log of the phone app.
 
 The first web request after the app was opened also has `e=how,ran,ago,flags,swipes`, which tells how the app ended
-before. how: 0 crashed, 1 back button, 2 closed by the watch. ran and ago are seconds, after a crash ago counts from
-the start. flags: 1 screen off, 2 compass on, 4 opened from a glance. swipes counts swipes to the right.
+before. how: 0 crashed, 1 back button, 2 closed by the watch. ran and ago are seconds, after a crash both are from the
+last full minute. flags: 1 screen off, 2 compass on, 4 opened from a glance. swipes counts swipes to the right.
+With it comes `d=pulse,screen,quality,battery,memory`: seconds since the last pulse (-1 for none) and since the screen
+went on or off, GPS quality 0 to 4, percent, and kB. Without a wrist there is no pulse.
 
 `q=4,dataId,8,px,py,speed` asks for the lines of the info page. The answer is `["i",dataId,name,value,...]`
 with texts that the watch shows below its battery, up to five lines. speed is the average while walking in cm/s, or 0.

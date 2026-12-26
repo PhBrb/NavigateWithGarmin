@@ -4,7 +4,7 @@ import Toybox.WatchUi;
 
 class NavigateApp extends Application.AppBase {
     private var _view as NavigateView?;
-    private var _lastRun as String?;
+    private var _lastRun as Array<String>?;
 
     function initialize() {
         AppBase.initialize();

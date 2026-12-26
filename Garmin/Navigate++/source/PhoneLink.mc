@@ -36,7 +36,7 @@ class PhoneLink {
     private const MAX_PROBE_PAUSE_MS = 960000;
 
     // How the app ended before, for the phone's log, until the phone has it. Only goes by web request.
-    var lastRun as String?;
+    var lastRun as Array<String>?;
 
     // The lines that the phone adds to the info page, names and values in turn. It may send any number.
     var infoLines as Array<String> = [] as Array<String>;
@@ -210,7 +210,8 @@ class PhoneLink {
         var parameters = { "q" => query };
         var report = lastRun;
         if (report != null) {
-            parameters["e"] = report;
+            parameters["e"] = report[0];
+            parameters["d"] = report[1];
         }
         Communications.makeWebRequest(URL, parameters, {
             :method => Communications.HTTP_REQUEST_METHOD_GET,

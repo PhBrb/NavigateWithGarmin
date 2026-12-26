@@ -53,7 +53,7 @@
         <item>Swipe to the right to see the time, the battery of the watch, the distance left on your route from the point on it that is closest to you, the distance travelled along the route, the time of arrival, and the sunset. The arrival uses your average speed over the last 20 seconds of walking. Swipe to the left or press the lower button to go back to the map. Grey values are old, because this phone did not answer.</item>
         <item>Press the lower button while you see the map. The watch remembers the last place, the zoom and the map around you.</item>
         <item>This is not possible. Your position is always in the middle. To look at other places, use \"Show map on this phone\".</item>
-        <item>This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points. Green means that the position is current. Grey means that it is old or missing.</item>
+        <item>This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points, or stays as it was if the compass gives nothing new. Green means that the position is current. Grey means that it is old or missing.</item>
         <item>North on the map.</item>
         <item>North according to the compass of the watch. It is only there if you switch it on under \"Debug\" in this app. If the dot is inside the ring, both agree.</item>
         <item>The way from you back to the route. When you are more than 100 m away from the route, the watch vibrates and asks if it should show one. Press the upper button for yes or the lower one for no, or tap the answer. After a no, it asks again only once you have been back on the route. To get a way without being asked, or to remove it, swipe to the right and press the upper button. The way follows the roads and paths of the map, but the map does not know which of them are private, closed or on a bridge, so look before you follow it. It starts with a straight line to the nearest path, which may cross steep ground. It never uses paths rated T5 or T6 or via ferratas, uses T4 only if there is hardly another way and then says so, and avoids T3 a little. Paths without a rating count as normal ones.</item>
@@ -164,7 +164,7 @@
     <string name="source_no_permission">Without the precise location the watch can only use its own GPS.</string>
 
     <string name="compass_north">Show compass north on the watch</string>
-    <string name="compass_north_info">Puts a light blue ring at the edge of the watch screen, where the compass of the watch sees north. The red dot is the north of the map, which turns by GPS while you walk. When both agree, the dot is inside the ring.</string>
+    <string name="compass_north_info">Puts a light blue ring at the edge of the watch screen, where the compass of the watch sees north. The red dot is the north of the map, which turns by GPS while you walk. When both agree, the dot is inside the ring. The watch may close the app at random while this is on.</string>
 
     <string name="open_map">Show map on this phone</string>
     <string name="map_title">Map</string>

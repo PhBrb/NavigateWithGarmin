@@ -9,9 +9,15 @@ import java.util.Locale
  * an answer. So the time from an answer to the next request is what Garmin Connect, Bluetooth and the watch need.
  *
  * It holds no positions, so that it can be shared. Can be used on any thread.
- * [clock] is in milliseconds and never jumps, [time] is the time of day.
+ * [clock] is in milliseconds and never jumps, [time] is the time of day. How the watch app ended is kept with
+ * [saveRuns], because it matters after days too.
  */
-class LoadLog(private val clock: () -> Long, private val time: () -> Long = System::currentTimeMillis) {
+class LoadLog(
+    private val clock: () -> Long,
+    private val time: () -> Long = System::currentTimeMillis,
+    savedRuns: List<String> = emptyList(),
+    private val saveRuns: (List<String>) -> Unit = {}
+) {
     class Entry internal constructor(
         internal val time: Long,
         internal val arrived: Long,
@@ -38,34 +44,45 @@ class LoadLog(private val clock: () -> Long, private val time: () -> Long = Syst
     class Summary(val answers: Int, val bytes: Int, val prepareMs: Long, val nextMs: Long, val slowestMs: Long, val bytesPerSecond: Int)
 
     private val entries = ArrayDeque<Entry>()
-    private val runs = mutableListOf<String>()
+    private val runs = savedRuns.toMutableList()
 
     /** Call when a request arrives. Returns null for one that only asks for news. */
     @Synchronized
     fun onRequest(request: Protocol.Request, byMessage: Boolean, phoneState: String): Entry? {
         val now = clock()
-        request.lastRun?.let(::onLastRun)
+        request.lastRun?.let { onLastRun(it, request.runDetails) }
         if (request.tiles.isEmpty() && request.dataId != 0) return null
         entries.lastOrNull()?.let { if (it.answered != null && it.next == null) it.next = now }
         if (entries.size >= MAX_ENTRIES) entries.removeFirst()
         return Entry(time(), now, byMessage, request.level, request.tiles.size, request.webError, phoneState).also { entries += it }
     }
 
-    private fun onLastRun(run: List<Int>) {
+    private fun onLastRun(run: List<Int>, details: List<Int>?) {
         val (how, ran, ago, flags, swipes) = run
-        val end = SimpleDateFormat("HH:mm", Locale.ROOT).format(Date(time() - ago * 1000L))
+        val end = SimpleDateFormat("d MMM HH:mm", Locale.ENGLISH).format(Date(time() - ago * 1000L))
         val conditions = listOfNotNull(
             "screen off".takeIf { flags and 1 != 0 }, "compass on".takeIf { flags and 2 != 0 },
             "opened from a glance".takeIf { flags and 4 != 0 }, "swipes to the right: $swipes".takeIf { swipes > 0 }
-        ).joinToString("") { ", $it" }
+        ).plus(details?.let(::describe).orEmpty()).joinToString("") { ", $it" }
         val text = when (how) {
-            0 -> "Watch app opened at $end crashed or lost power$conditions"
-            1 -> "Watch app closed with the back button at $end after ${ran / 60} min$conditions"
-            else -> "Watch app closed by the watch at $end after ${ran / 60} min$conditions"
+            0 -> if (ran == 0) "Watch app opened on $end crashed or lost power within a minute$conditions"
+                else "Watch app crashed or lost power soon after $end, after ${ran / 60} min$conditions"
+            1 -> "Watch app closed with the back button on $end after ${ran / 60} min$conditions"
+            else -> "Watch app closed by the watch on $end after ${ran / 60} min$conditions"
         }
         if (text == runs.lastOrNull()) return
         if (runs.size >= MAX_RUNS) runs.removeAt(0)
         runs += text
+        saveRuns(runs.toList())
+    }
+
+    /** The watch may close apps when it leaves the wrist, and then it has no pulse. */
+    private fun describe(details: List<Int>): List<String> {
+        val (pulse, screen, quality, battery, memory) = details
+        return listOf(
+            if (pulse < 0) "pulse never measured" else "last pulse $pulse s before", "screen changed $screen s before",
+            "GPS quality $quality of 4", "battery $battery %", "memory $memory kB"
+        )
     }
 
     /** How the watch app ended the last time, if known. */
@@ -99,6 +116,7 @@ class LoadLog(private val clock: () -> Long, private val time: () -> Long = Syst
     fun clear() {
         entries.clear()
         runs.clear()
+        saveRuns(emptyList())
     }
 
     /** The middle values of all answers after which the watch asked again at once, or null if there are none. */

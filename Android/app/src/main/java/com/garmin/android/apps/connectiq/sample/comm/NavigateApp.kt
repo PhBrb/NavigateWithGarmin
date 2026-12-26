@@ -45,7 +45,12 @@ class NavigateApp : Application() {
             field = value
             notifyChanged()
         }
-    val loadLog = LoadLog(SystemClock::elapsedRealtime)
+    val loadLog by lazy {
+        LoadLog(
+            SystemClock::elapsedRealtime, savedRuns = settings.getString(RUNS, null)?.lines().orEmpty().filter { it.isNotEmpty() },
+            saveRuns = { settings.edit().putString(RUNS, it.joinToString("\n")).apply() }
+        )
+    }
 
     /** Change it on the main thread. */
     var mapJob: MapJob = MapJob.Idle
@@ -120,6 +125,7 @@ class NavigateApp : Application() {
 
     private companion object {
         const val SOURCE = "source"
+        const val RUNS = "runs"
         const val COMPASS_NORTH = "compass_north"
         const val ROADS_FIRST = "roads_first"
         const val KEEP_DOWNLOADS = "keep_downloads"
