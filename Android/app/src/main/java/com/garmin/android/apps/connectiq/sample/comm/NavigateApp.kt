@@ -45,7 +45,12 @@ class NavigateApp : Application() {
             field = value
             notifyChanged()
         }
-    val loadLog = LoadLog(SystemClock::elapsedRealtime)
+    val loadLog by lazy {
+        LoadLog(
+            SystemClock::elapsedRealtime, savedRuns = settings.getString(RUNS, null)?.lines().orEmpty().filter { it.isNotEmpty() },
+            saveRuns = { settings.edit().putString(RUNS, it.joinToString("\n")).apply() }
+        )
+    }
 
     /** Change it on the main thread. */
     var mapJob: MapJob = MapJob.Idle
@@ -83,9 +88,16 @@ class NavigateApp : Application() {
     val wayGuide by lazy {
         val texts = WayGuide.Texts(
             { getString(R.string.way_question, InfoPage.metres(it)) }, getString(R.string.way_searching),
-            { getString(R.string.way_found, InfoPage.metres(it)) }, getString(R.string.way_none), getString(R.string.way_on_route)
+            { metres, alpine, isRated ->
+                listOfNotNull(
+                    getString(R.string.way_found, InfoPage.metres(metres)),
+                    if (alpine > 0) getString(R.string.way_alpine, InfoPage.metres(maxOf(alpine, 10.0))) else null,
+                    if (isRated) null else getString(R.string.way_unrated)
+                ).joinToString("\n")
+            },
+            getString(R.string.way_none), getString(R.string.way_dangerous), getString(R.string.way_on_route)
         )
-        WayGuide(library::tile, texts, { searches.execute(it) })
+        WayGuide(library::tile, texts, { searches.execute(it) }, isRated = library::isRated)
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -113,6 +125,7 @@ class NavigateApp : Application() {
 
     private companion object {
         const val SOURCE = "source"
+        const val RUNS = "runs"
         const val COMPASS_NORTH = "compass_north"
         const val ROADS_FIRST = "roads_first"
         const val KEEP_DOWNLOADS = "keep_downloads"

@@ -13,10 +13,13 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.Button
 import android.widget.CompoundButton
+import android.widget.LinearLayout
+import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -24,6 +27,7 @@ import com.garmin.android.apps.connectiq.sample.comm.link.PhonePosition
 import com.garmin.android.apps.connectiq.sample.comm.link.PositionSource
 import com.garmin.android.apps.connectiq.sample.comm.link.WatchService
 import com.garmin.android.apps.connectiq.sample.comm.map.Library
+import com.garmin.android.apps.connectiq.sample.comm.route.RouteFiles
 import java.text.DateFormat
 import java.util.Date
 
@@ -33,12 +37,16 @@ class MainActivity : AppCompatActivity() {
     private lateinit var buttonTextColors: ColorStateList
     private var buttonColor = 0
 
+    /** What the list of routes shows, and the route that is marked there. */
+    private var shownRoutes: Pair<List<RouteFiles.Entry>, String?>? = null
+    private var markedRoute: String? = null
+
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         uri?.let { app.library.chooseFolder(it) }
     }
     private val pickRoute = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let {
-            app.library.chooseRoute(it) {
+            app.library.addRoute(it) {
                 runOnUiThread { Toast.makeText(app, R.string.route_failed, Toast.LENGTH_LONG).show() }
             }
         }
@@ -85,7 +93,6 @@ class MainActivity : AppCompatActivity() {
         }
         // GPX files have no reliable type, so all files are offered.
         onClick(R.id.choose_route) { pickRoute.launch(arrayOf("*/*")) }
-        onClick(R.id.remove_route) { app.library.removeRoute() }
         onClick(R.id.choose_folder) { pickFolder.launch(null) }
 
         onClick(R.id.watch_help) { startActivity(Intent(this, HelpActivity::class.java)) }
@@ -181,6 +188,52 @@ class MainActivity : AppCompatActivity() {
         } + app.loadLog.lastRun()?.let { "\n\n$it." }.orEmpty()
     }
 
+    /** The rows are only made again after a change, because this is called often and would interrupt a tap. */
+    private fun showRoutes(state: Library.State) {
+        val routes = state.routes to state.selectedRoute
+        if (routes == shownRoutes || state.folder == Library.Folder.LOADING) return
+        shownRoutes = routes
+        val list = findViewById<LinearLayout>(R.id.routes)
+        list.removeAllViews()
+        for (entry in state.routes) {
+            val row = layoutInflater.inflate(R.layout.row_route, list, false)
+            row.findViewById<RadioButton>(R.id.row_route).apply {
+                text = getString(R.string.route_info, entry.name, entry.lengthMetres / 1000)
+                tag = entry.fileName
+                // Unlike other radio buttons, the marked one can be tapped to have no route.
+                setOnClickListener {
+                    markRoute(if (markedRoute == entry.fileName) null else entry.fileName)
+                    app.library.selectRoute(markedRoute)
+                }
+            }
+            row.findViewById<View>(R.id.row_remove).apply {
+                contentDescription = getString(R.string.remove_route_name, entry.name)
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setMessage(getString(R.string.remove_route_question, entry.name))
+                        .setPositiveButton(R.string.remove_route) { _, _ -> app.library.removeRoute(entry.fileName) }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show()
+                }
+            }
+            list.addView(row)
+        }
+        markRoute(state.selectedRoute)
+    }
+
+    private fun markRoute(fileName: String?) {
+        markedRoute = fileName
+        val list = findViewById<LinearLayout>(R.id.routes)
+        for (i in 0 until list.childCount) {
+            list.getChildAt(i).findViewById<RadioButton>(R.id.row_route).apply { isChecked = tag == fileName }
+        }
+        findViewById<TextView>(R.id.route_status).setText(when {
+            list.childCount == 0 -> R.string.route_empty
+            fileName == null -> R.string.route_none
+            else -> R.string.route_selected
+        })
+    }
+
     private fun show() {
         showLoads()
         val state = app.library.state
@@ -198,18 +251,14 @@ class MainActivity : AppCompatActivity() {
             else -> app.phonePosition ?: getString(R.string.phone_gps_stopped)
         }
 
-        val route = state.route
-        findViewById<TextView>(R.id.route_status).text = if (route == null) {
-            getString(R.string.route_none)
-        } else {
-            getString(R.string.route_info, route.name ?: getString(R.string.route_unnamed), route.lengthMetres / 1000)
-        }
-        findViewById<View>(R.id.remove_route).isEnabled = route != null
+        showRoutes(state)
 
         val date = DateFormat.getDateInstance(DateFormat.MEDIUM)
         val lines = state.maps.map {
-            getString(R.string.map_info, it.fileName.removeSuffix(".nwgmap"), it.size / 1e6, date.format(Date(it.created)))
-        } + state.failed.map { getString(R.string.map_failed, it) }
+            getString(R.string.map_info, it.fileName.removeSuffix(".nwgmap"), it.size / 1e6, date.format(Date(it.created))) +
+                if (it.file.isRated) "" else getString(R.string.map_unrated)
+        } + state.failed.map { getString(R.string.map_failed, it) } +
+            if (state.maps.all { it.file.isRated }) emptyList() else listOf("", getString(R.string.maps_unrated))
         val folder = when (state.folder) {
             Library.Folder.LOADING -> R.string.maps_loading
             Library.Folder.NONE -> if (lines.isEmpty()) R.string.maps_no_folder else null

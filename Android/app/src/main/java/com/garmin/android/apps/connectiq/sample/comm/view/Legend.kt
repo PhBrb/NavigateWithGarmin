@@ -71,7 +71,9 @@ class Legend(private val list: LinearLayout, private val onChange: (hidden: Set<
 
         /** All classes of docs/FORMATS.md. */
         val ENTRIES = listOf(
-            1 to R.string.kind_route, 2 to R.string.kind_trail, 3 to R.string.kind_path, 16 to R.string.kind_cycleway, 4 to R.string.kind_track,
+            1 to R.string.kind_route, 2 to R.string.kind_trail, 3 to R.string.kind_path,
+            Tiles.DIFFICULT to R.string.kind_difficult, Tiles.ALPINE to R.string.kind_alpine, Tiles.EXTREME to R.string.kind_extreme,
+            16 to R.string.kind_cycleway, 4 to R.string.kind_track,
             5 to R.string.kind_minor_road, 6 to R.string.kind_major_road, 9 to R.string.kind_rail,
             7 to R.string.kind_stream, 8 to R.string.kind_lake, 11 to R.string.kind_forest,
             12 to R.string.kind_area, 14 to R.string.kind_building, 10 to R.string.kind_cliff, 21 to R.string.kind_fence,

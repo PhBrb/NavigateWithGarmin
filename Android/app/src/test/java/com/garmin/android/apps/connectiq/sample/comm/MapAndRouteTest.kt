@@ -65,6 +65,19 @@ class MapAndRouteTest {
     }
 
     @Test
+    fun opensOlderMapsAndKnowsThatTheyLackRatings() {
+        val file = File.createTempFile("map", null)
+        for ((version, isRated) in listOf('4' to false, '5' to false, '6' to true)) {
+            file.writeBytes(sample.readBytes().also { it[6] = version.code.toByte() })
+            open(file).use {
+                assertEquals(isRated, it.isRated)
+                assertNotNull(it.tile(home.first, home.second))
+            }
+        }
+        file.delete()
+    }
+
+    @Test
     fun refusesOtherAndDamagedFiles() {
         val file = File.createTempFile("map", null)
         file.writeText("something else entirely")
@@ -226,7 +239,7 @@ class MapAndRouteTest {
             repeat(parts) { pos += 6 + 2 * bytes[pos + 5] }
         }
         assertEquals("the position source comes last", bytes.size, pos + 1)
-        assertEquals(((1..23) + (64..74) + WatchStyles.LABEL + listOfNotNull(extra)).toSet(), kinds.toSet())
+        assertEquals(((1..27) + (64..74) + WatchStyles.LABEL + listOfNotNull(extra)).toSet(), kinds.toSet())
         return kinds.toSet()
     }
 
@@ -296,16 +309,24 @@ class MapAndRouteTest {
 
     @Test
     fun logsHowTheWatchAppEnded() {
-        val log = LoadLog({ 0L }, { 10_000_000L })
+        var saved = emptyList<String>()
+        val log = LoadLog({ 0L }, { 10_000_000L }, saveRuns = { saved = it })
         val request = Protocol.parseRequest(listOf("q", 4, 0, 0, -1, -1))!!
         fun report(vararg run: Int) = log.onRequest(request.copy(lastRun = run.toList()), false, "screen on")
         report(2, 1500, 60, 3, 0)
-        assertTrue(log.lastRun()!!.matches(Regex("Watch app closed by the watch at ..:.. after 25 min, screen off, compass on")))
+        assertTrue(log.lastRun()!!.matches(Regex("Watch app closed by the watch on \\d+ [A-Z][a-z]+ ..:.. after 25 min, screen off, compass on")))
         report(1, 65, 60, 0, 2)
         assertTrue(log.lastRun()!!.endsWith("after 1 min, swipes to the right: 2"))
         report(0, 0, 60, 0, 0)
         assertTrue(log.lastRun()!!.contains("crashed"))
-        assertEquals(3, log.text().lines().indexOfFirst { it.startsWith("time,") })
+        log.onRequest(request.copy(lastRun = listOf(0, 1300, 90, 1, 0), runDetails = listOf(45, 200, 4, 61, 310)), false, "screen on")
+        assertTrue(log.lastRun()!!.endsWith("after 21 min, screen off, last pulse 45 s before, screen changed 200 s before, " +
+            "GPS quality 4 of 4, battery 61 %, memory 310 kB"))
+        assertEquals(4, log.text().lines().indexOfFirst { it.startsWith("time,") })
+        assertEquals(4, saved.size)
+        assertEquals(saved.last(), LoadLog({ 0L }, savedRuns = saved).lastRun())
+        log.clear()
+        assertTrue(saved.isEmpty())
     }
 
     /** A walk along these places, in metres north and east, with the distance left after each. */

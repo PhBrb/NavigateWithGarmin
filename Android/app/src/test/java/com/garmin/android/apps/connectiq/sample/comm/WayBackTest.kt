@@ -71,6 +71,78 @@ class WayBackTest {
         assertEquals(1400.0, find(map, 1000, 400).way!!.joinsAt, 20.0)
     }
 
+    /** A direct path of 400 m to the route, and a normal one that is longer by [north] metres and joins it so much later. */
+    private fun choice(kind: Int, north: Int) = find(
+        mapOf(routePath, kind to listOf(1000 to 0, 1000 to 400), 3 to listOf(1000 to 400, 1000 + north to 400, 1000 + north to 0)), 1000, 400
+    )
+
+    @Test
+    fun avoidsDifficultPaths() {
+        assertEquals(1000.0, choice(3, 60).way!!.joinsAt, 20.0)
+        assertEquals("T3 is worth a small detour", 1060.0, choice(24, 60).way!!.joinsAt, 20.0)
+        assertEquals("but no long one", 1000.0, choice(24, 200).way!!.joinsAt, 20.0)
+        val around = choice(25, 1000).way!!
+        assertEquals(2000.0, around.joinsAt, 20.0)
+        assertEquals(0.0, around.alpineMetres, 0.0)
+        val alpine = find(mapOf(routePath, 25 to listOf(1000 to 0, 1000 to 400)), 1000, 400).way!!
+        assertEquals(400.0, alpine.alpineMetres, 15.0)
+    }
+
+    @Test
+    fun neverUsesDangerousPaths() {
+        for (kind in listOf(26, 27)) {
+            // Beside another path, which is much longer.
+            val map = mapOf(routePath, kind to listOf(1000 to 0, 1000 to 300), 3 to listOf(1000 to 300, 1000 to 600, 2000 to 600, 2000 to 0))
+            assertEquals(2000.0, find(map, 1000, 500).way!!.joinsAt, 20.0)
+            // The only way, even if the dangerous part is so short that two paths nearly touch.
+            for (length in listOf(300, 11)) {
+                val only = mapOf(routePath, 3 to listOf(1000 to 0, 1000 to 300), kind to listOf(1000 to 300, 1000 to 300 + length),
+                    3 to listOf(1000 to 300 + length, 1000 to 700))
+                assertEquals("$length m", WayBack.Failure.DANGEROUS, find(only, 1000, 680).failure)
+            }
+            // Somebody who is on it is not led across country, unless another path is right there.
+            assertEquals(WayBack.Failure.DANGEROUS, find(map, 1000, 200).failure)
+            assertEquals(2000.0, find(map, 1000, 292).way!!.joinsAt, 20.0)
+        }
+        val unrelated = mapOf(routePath, 3 to listOf(1000 to 100, 1000 to 700), 27 to listOf(1200 to 300, 1200 to 700))
+        assertEquals(WayBack.Failure.NOT_CONNECTED, find(unrelated, 1000, 700).failure)
+    }
+
+    @Test
+    fun saysHowDifficultTheWayIs() {
+        fun textFor(kind: Int, isRated: (Int, Int) -> Boolean): Any {
+            val walk = Walk(mapOf(routePath, kind to listOf(1000 to 0, 1000 to 900)), isRated)
+            walk.to(1000, 800)
+            walk.guide.onAnswer(WayGuide.YES)
+            walk.search()
+            return walk.guide.summary()!![3]
+        }
+        assertEquals("way", textFor(24) { _, _ -> true })
+        assertEquals("way T4 800", textFor(25) { _, _ -> true })
+        assertEquals("dangerous", textFor(26) { _, _ -> true })
+        assertEquals("way unknown", textFor(3) { x, _ -> x == Tiles.project(0.0, 0.0).x.toInt() })
+    }
+
+    @Test
+    fun endsWhenTheRouteIsDeselected() {
+        val here = place(1000, 800)
+        for (answers in listOf(false, true)) {
+            val walk = Walk(walkMap)
+            walk.to(1000, 780)
+            assertEquals(WayGuide.ASK, walk.to(1000, 800))
+            if (answers) {
+                walk.guide.onAnswer(WayGuide.YES)
+                walk.search()
+                assertEquals(WayGuide.WAY, walk.state())
+            }
+            val before = walk.id()
+            walk.guide.onPosition(null, here.lat, here.lon, 0.0, null)
+            // The watch must hear of it, but has no reason to ask again.
+            assertEquals(listOf(WayGuide.NOTHING, 0), walk.guide.summary()!!.take(2))
+            assertTrue(walk.id() != before)
+        }
+    }
+
     @Test
     fun givesUpAtItsLimits() {
         val map = mapOf(routePath, 3 to listOf(1000 to 0, 1000 to 700))
@@ -88,11 +160,13 @@ class WayBackTest {
     }
 
     /** A person with a watch. The search only runs when the test says so. */
-    private inner class Walk(map: (Int, Int) -> ByteArray?) {
+    private inner class Walk(map: (Int, Int) -> ByteArray?, isRated: (Int, Int) -> Boolean = { _, _ -> true }) {
         var now = 0L
         val searches = ArrayDeque<() -> Unit>()
-        private val texts = WayGuide.Texts({ "off ${(it / 10).roundToInt() * 10}" }, "searching", { "way" }, "none", "on route")
-        val guide = WayGuide(map, texts, { searches += it }, { now })
+        private val texts = WayGuide.Texts({ "off ${(it / 10).roundToInt() * 10}" }, "searching", { _, alpine, rated ->
+            "way" + (if (alpine > 0) " T4 ${(alpine / 10).roundToInt() * 10}" else "") + if (rated) "" else " unknown"
+        }, "none", "dangerous", "on route")
+        val guide = WayGuide(map, texts, { searches += it }, { now }, isRated = isRated)
         private val progress = RouteProgress(route)
 
         /** Moves there within 20 seconds and returns the state. */
@@ -189,7 +263,7 @@ class WayBackTest {
         walk.guide.onAnswer(WayGuide.NO)
         walk.search()
         assertEquals(WayGuide.NOTHING, walk.state())
-        val broken = Walk { _, _ -> throw IllegalStateException() }
+        val broken = Walk({ _, _ -> throw IllegalStateException() })
         broken.to(1000, 300)
         broken.guide.onAnswer(WayGuide.YES)
         broken.search()

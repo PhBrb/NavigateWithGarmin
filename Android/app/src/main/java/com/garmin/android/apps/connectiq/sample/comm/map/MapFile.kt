@@ -14,6 +14,9 @@ class MapFile(private val channel: FileChannel, private val owner: Closeable = c
     private class Block(val offset: Long, val packedSize: Int, val rawSize: Int)
 
     val info: JSONObject
+
+    /** Whether the map knows difficult paths and via ferratas. Older ones show them like any other path. */
+    val isRated: Boolean
     private val index = HashMap<Long, Block>()
     private val cache = object : LinkedHashMap<Long, Map<Int, ByteArray>>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<Long, Map<Int, ByteArray>>) = size > CACHED_BLOCKS
@@ -23,6 +26,7 @@ class MapFile(private val channel: FileChannel, private val owner: Closeable = c
         val start = read(0, MAGIC_SIZE + 4)
         val magic = ByteArray(MAGIC_SIZE) { start[it] }
         if (MAGICS.none { it.contentEquals(magic) }) throw IOException("Not a map file, or made by an older version")
+        isRated = MAGIC.contentEquals(magic)
         val headerSize = start.getInt(MAGIC_SIZE)
         var position = MAGIC_SIZE + 4L
         info = JSONObject(String(read(position, headerSize).array(), Charsets.UTF_8))
@@ -91,10 +95,10 @@ class MapFile(private val channel: FileChannel, private val owner: Closeable = c
     companion object {
         private const val MAGIC_SIZE = 8
 
-        val MAGIC = "NWGMAP5\n".toByteArray()
+        val MAGIC = "NWGMAP6\n".toByteArray()
 
-        /** Version 5 only added classes. */
-        private val MAGICS = listOf(MAGIC, "NWGMAP4\n".toByteArray())
+        /** Versions 5 and 6 only added classes. */
+        private val MAGICS = listOf(MAGIC, "NWGMAP5\n".toByteArray(), "NWGMAP4\n".toByteArray())
         const val ENTRY_SIZE = 20
         const val BLOCK = 16
         private const val CACHED_BLOCKS = 12     // as many as the map screen shows when zoomed out

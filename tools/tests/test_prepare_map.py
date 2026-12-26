@@ -206,6 +206,23 @@ def town():
         for _ in range(10):
             number = rnd.randint(1, len(nodes))
             nodes[number] = (*nodes[number][:2], tags)
+    for tags in ({"highway": "path", "sac_scale": "mountain_hiking"},
+                 {"highway": "path", "sac_scale": "demanding_mountain_hiking"},
+                 {"highway": "track", "sac_scale": "alpine_hiking"},
+                 {"highway": "footway", "sac_scale": "alpine_hiking; demanding_alpine_hiking"},
+                 {"highway": "path", "sac_scale": "difficult_alpine_hiking"},
+                 {"highway": "via_ferrata"}, {"highway": "path", "via_ferrata_scale": "0", "sac_scale": "hiking"},
+                 {"highway": "path", "ferrata": "no"}, {"highway": "path", "sport": "climbing;via_ferrata"},
+                 {"highway": "path", "cai_scale": "EE"}, {"highway": "path", "cai_scale": "EE", "sac_scale": "mountain_hiking"},
+                 {"highway": "path", "cai_scale": "EEA:PD"}, {"highway": "scramble"}, {"highway": "ladder"},
+                 {"highway": "path", "sac_scale": "yes"}, {"highway": "proposed", "sac_scale": "alpine_hiking"}):
+        way(tags, line(rnd.uniform(0, 4000), rnd.uniform(0, 4000), rnd.uniform(0, 6), rnd.randint(2, 40)))
+        number = way(tags, line(rnd.uniform(0, 4000), rnd.uniform(0, 4000), rnd.uniform(0, 6), rnd.randint(2, 40)))
+        relations.append(({"type": "route", "route": "hiking"}, [number]))
+    members = [way(tags, line(rnd.uniform(0, 4000), rnd.uniform(0, 4000), rnd.uniform(0, 6), 9))
+               for tags in ({"highway": "path"}, {}, {"highway": "track"}, {"highway": "service"})]
+    relations.append(({"type": "route", "route": "hiking"}, members[:1]))
+    relations.append(({"type": "route", "route": "via_ferrata"}, members))
     return nodes, ways, relations
 
 
@@ -371,6 +388,37 @@ class GeometryTest(unittest.TestCase):
                            ({"highway": "path", "bicycle": "designated", "foot": "designated"}, pm.PATH),
                            ({"highway": "footway"}, pm.PATH)):
             self.assertEqual(pm.classify_way(tags), kind, tags)
+
+    def test_difficult_paths(self):
+        path = {"highway": "path"}
+        for tags, kind in ((path, None), ({**path, "sac_scale": "strolling"}, None),
+                           ({**path, "sac_scale": "mountain_hiking"}, None), ({**path, "sac_scale": "unknown"}, None),
+                           ({**path, "sac_scale": "demanding_mountain_hiking"}, pm.DIFFICULT),
+                           ({**path, "sac_scale": "alpine_hiking"}, pm.ALPINE),
+                           ({**path, "sac_scale": "demanding_mountain_hiking;alpine_hiking"}, pm.ALPINE),
+                           ({**path, "sac_scale": "demanding_alpine_hiking"}, pm.EXTREME),
+                           ({**path, "sac_scale": "difficult_alpine_hiking"}, pm.EXTREME),
+                           ({**path, "cai_scale": "EE"}, pm.DIFFICULT), ({**path, "cai_scale": "EEA"}, pm.FERRATA),
+                           ({**path, "cai_scale": "EE", "sac_scale": "mountain_hiking"}, None),
+                           ({**path, "ferrata": "yes"}, pm.FERRATA), ({**path, "via_ferrata": "no"}, None),
+                           ({**path, "via_ferrata_scale": "1", "sac_scale": "alpine_hiking"}, pm.FERRATA),
+                           ({"highway": "scramble"}, pm.ALPINE), ({"highway": "ladder"}, None),
+                           ({"highway": "via_ferrata"}, pm.FERRATA)):
+            self.assertEqual(pm.difficulty(tags), kind, tags)
+
+    def test_difficulty_counts_more_than_a_marked_trail(self):
+        def kinds(tags, *routes):
+            _, tiles = convert(NODES, {100: (tags, [1, 2])},
+                               [({"type": "route", "route": route}, [100]) for route in routes])
+            return {shape[1] for shape in all_shapes(tiles) if shape[1] < 64}
+
+        alpine = {"highway": "path", "sac_scale": "alpine_hiking"}
+        self.assertEqual(kinds(alpine), {pm.ALPINE})
+        self.assertEqual(kinds(alpine, "hiking"), {pm.ALPINE})
+        self.assertEqual(kinds({"highway": "path"}, "hiking", "via_ferrata"), {pm.FERRATA})
+        self.assertEqual(kinds({}, "via_ferrata"), {pm.FERRATA})
+        self.assertEqual(kinds({"highway": "track"}, "via_ferrata"), {pm.TRACK})
+        self.assertEqual(kinds({"highway": "proposed", "sac_scale": "alpine_hiking"}), {pm.OTHER})
 
     def test_road_swallows_what_runs_beside_it(self):
         def at(east, north):        # metres to 1e-7 degrees

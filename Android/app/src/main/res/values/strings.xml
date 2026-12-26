@@ -3,7 +3,7 @@
     <string name="app_name">Navigate++</string>
 
     <string name="section_watch">Watch</string>
-    <string name="section_route">Route</string>
+    <string name="section_route">Routes</string>
     <string name="section_maps">Maps</string>
     <string name="section_position">Position on the watch</string>
     <string name="section_debug">Debug</string>
@@ -11,8 +11,10 @@
     <string name="open_on_watch">Open on watch</string>
     <string name="start">Connect</string>
     <string name="stop">Stop</string>
-    <string name="choose_route">Choose GPX file</string>
+    <string name="choose_route">Add GPX file</string>
     <string name="remove_route">Remove</string>
+    <string name="remove_route_name">Remove %1$s</string>
+    <string name="remove_route_question">Remove the route %1$s from this app? The file you added it from stays.</string>
     <string name="choose_folder">Choose map folder</string>
 
     <string name="watch_stopped">Stopped</string>
@@ -37,6 +39,7 @@
         <item>Red dot at the edge</item>
         <item>Light blue ring at the edge</item>
         <item>Yellow line</item>
+        <item>Lines with red edges</item>
         <item>Pink line</item>
         <item>Bar at the bottom</item>
         <item>\"Waiting for GPS\"</item>
@@ -50,10 +53,11 @@
         <item>Swipe to the right to see the time, the battery of the watch, the distance left on your route from the point on it that is closest to you, the distance travelled along the route, the time of arrival, and the sunset. The arrival uses your average speed over the last 20 seconds of walking. Swipe to the left or press the lower button to go back to the map. Grey values are old, because this phone did not answer.</item>
         <item>Press the lower button while you see the map. The watch remembers the last place, the zoom and the map around you.</item>
         <item>This is not possible. Your position is always in the middle. To look at other places, use \"Show map on this phone\".</item>
-        <item>This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points. Green means that the position is current. Grey means that it is old or missing.</item>
+        <item>This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points, or stays as it was if the compass gives nothing new. Green means that the position is current. Grey means that it is old or missing.</item>
         <item>North on the map.</item>
         <item>North according to the compass of the watch. It is only there if you switch it on under \"Debug\" in this app. If the dot is inside the ring, both agree.</item>
-        <item>The way from you back to the route. When you are more than 100 m away from the route, the watch vibrates and asks if it should show one. Press the upper button for yes or the lower one for no, or tap the answer. After a no, it asks again only once you have been back on the route. To get a way without being asked, or to remove it, swipe to the right and press the upper button. The way follows the roads and paths of the map, but the map does not know which of them are private, closed or on a bridge, so look before you follow it.</item>
+        <item>The way from you back to the route. When you are more than 100 m away from the route, the watch vibrates and asks if it should show one. Press the upper button for yes or the lower one for no, or tap the answer. After a no, it asks again only once you have been back on the route. To get a way without being asked, or to remove it, swipe to the right and press the upper button. The way follows the roads and paths of the map, but the map does not know which of them are private, closed or on a bridge, so look before you follow it. It starts with a straight line to the nearest path, which may cross steep ground. It never uses paths rated T5 or T6 or via ferratas, uses T4 only if there is hardly another way and then says so, and avoids T3 a little. Paths without a rating count as normal ones.</item>
+        <item>Difficult paths. A white middle means T3 on the hiking scale (demanding mountain hiking), a yellow middle T4 (alpine hiking), and a black middle T5, T6 or a via ferrata, a climbing route with steel cables. The middle also shows on your planned route. Volunteers enter these ratings in OpenStreetMap and many are missing, so a path without red edges can be dangerous too. Ice, damage and closures are not shown. Maps made with version 2.12 or older do not have these marks.</item>
         <item>Your planned route. The legend of the map on this phone explains the other lines and symbols.</item>
         <item>The scale: 50, 100, 200 or 500 m, depending on the zoom. The two larger ones leave out details such as buildings.</item>
         <item>There is no current position. Outdoors it can take a few minutes. The map shows the last known place.</item>
@@ -61,7 +65,9 @@
         <item>Parts of the map are on their way from the phone.</item>
     </string-array>
 
-    <string name="route_none">No route chosen</string>
+    <string name="route_empty">No routes yet. Add a GPX file to see your path on the map.</string>
+    <string name="route_none">No route selected. The map works without one.</string>
+    <string name="route_selected">Tap the selected route again to have no route.</string>
     <string name="route_unnamed">Unnamed route</string>
     <string name="route_info">%1$s, %2$.1f km</string>
     <string name="route_failed">This file could not be read as a GPX route</string>
@@ -72,6 +78,9 @@
     <string name="maps_loading">Loading…</string>
     <string name="map_info">%1$s, %2$.1f MB, prepared %3$s</string>
     <string name="map_failed">%1$s could not be read. Maps from an older version have to be made again.</string>
+
+    <string name="map_unrated">, without marks for difficult paths</string>
+    <string name="maps_unrated">Some of your maps are from an older version. They show difficult paths and via ferratas like any other path, and the way back may use them. Make these maps again to change that.</string>
 
     <string name="make_title">Get a map</string>
     <string name="make_where">Where?</string>
@@ -150,12 +159,12 @@
     <string name="phone_gps_rough">GPS of this phone: on, still searching. Until then the watch gets a rough position from Wi-Fi and mobile networks, accurate to about %1$d m.</string>
     <string name="phone_gps_working">GPS of this phone: on, accurate to about %1$d m. The watch gets this position.</string>
     <string name="section_loading">Loading the map on the watch</string>
-    <string name="roads_first">Send roads and paths first</string>
-    <string name="roads_first_info">The four map tiles around you appear on the watch with only the route, roads and paths, and get everything else right after.</string>
+    <string name="roads_first">Send roads and paths first by message</string>
+    <string name="roads_first_info">The four map tiles around you appear on the watch with only the route, roads and paths, and get everything else right after. This is only for messages, which are slow. Web requests bring whole tiles at once.</string>
     <string name="source_no_permission">Without the precise location the watch can only use its own GPS.</string>
 
     <string name="compass_north">Show compass north on the watch</string>
-    <string name="compass_north_info">Puts a light blue ring at the edge of the watch screen, where the compass of the watch sees north. The red dot is the north of the map, which turns by GPS while you walk. When both agree, the dot is inside the ring.</string>
+    <string name="compass_north_info">Puts a light blue ring at the edge of the watch screen, where the compass of the watch sees north. The red dot is the north of the map, which turns by GPS while you walk. When both agree, the dot is inside the ring. The watch may close the app at random while this is on.</string>
 
     <string name="open_map">Show map on this phone</string>
     <string name="map_title">Map</string>
@@ -174,9 +183,13 @@
     <string name="legend_none">Hide all</string>
     <string name="legend_close">Close</string>
     <string name="legend_detail">%1$s (only when zoomed in)</string>
+    <string name="legend_ratings">T3 to T6 are ratings of the hiking scale. Many paths have none in OpenStreetMap, so a path without red edges can be dangerous too.</string>
     <string name="kind_route">Planned route</string>
     <string name="kind_trail">Marked hiking trail</string>
     <string name="kind_path">Path</string>
+    <string name="kind_difficult">Difficult path (T3)</string>
+    <string name="kind_alpine">Very difficult path (T4)</string>
+    <string name="kind_extreme">Extremely difficult path (T5, T6) or via ferrata</string>
     <string name="kind_cycleway">Cycle path</string>
     <string name="kind_track">Track</string>
     <string name="kind_minor_road">Minor road</string>
@@ -209,6 +222,9 @@
     <string name="way_question">%1$s off route.\nShow way back?</string>
     <string name="way_searching">Looking for\na way back</string>
     <string name="way_found">Way back: %1$s</string>
+    <string name="way_alpine">%1$s very difficult (T4)</string>
+    <string name="way_unrated">Difficulty unknown</string>
+    <string name="way_dangerous">No way back\nwithout very\ndangerous paths</string>
     <string name="way_on_route">You are on\nthe route</string>
     <string name="way_none">No way back found</string>
 </resources>

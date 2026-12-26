@@ -50,6 +50,8 @@ class MapPainter(private val density: Float) {
                 for (paths in tiles) paths[kind]?.let { canvas.drawPath(it, paint) }
             }
         }
+        // Once more above the planned route, so that it does not hide how difficult it is.
+        for (kind in Tiles.HARD) for (paths in tiles) paths[kind]?.let { canvas.drawPath(it, paintOf(kind)) }
         for (s in symbols) drawSymbol(canvas, s)
     }
 
@@ -213,13 +215,15 @@ class MapPainter(private val density: Float) {
 
         /** Drawn first to last: areas, other surroundings, roads, ways, and the planned route on top. */
         private val ORDER = listOf(
-            listOf(11, 8, 12, 14, 15, 13, 21, 10, 7), listOf(23, 22, 5, 17, 18, 6, 19, 20), listOf(9, 16, 4, 3, 2), listOf(1)
+            listOf(11, 8, 12, 14, 15, 13, 21, 10, 7), listOf(23, 22, 5, 17, 18, 6, 19, 20), listOf(9, 16, 4, 3, 2),
+            Tiles.HARD.toList(), listOf(1)
         )
 
         private fun edgeColor(kind: Int) = when (kind) {
             1 -> 0xFFFFFF
             5, 17, 18, 22 -> 0xA8A8A8
             6, 19, 20 -> 0xC9A300
+            in Tiles.HARD -> 0xE00000
             else -> null
         }
 
@@ -239,6 +243,9 @@ class MapPainter(private val density: Float) {
             14 -> 0xC4C4C8    // building
             16 -> 0x8A3FC8    // cycle path
             21 -> 0xD9B0A8    // fence, hedge, wall
+            Tiles.DIFFICULT -> 0xFFFFFF // path rated T3
+            Tiles.ALPINE -> 0xFFE000    // T4
+            Tiles.EXTREME, Tiles.FERRATA -> 0x000000
             else -> 0xB0A8B8  // power line, other
         }
 
@@ -249,6 +256,7 @@ class MapPainter(private val density: Float) {
             2 -> 2.4f
             22 -> 3f
             3, 4 -> 1.8f
+            in Tiles.HARD -> 1.8f
             9, 16 -> 1.5f
             else -> 1.1f
         }
