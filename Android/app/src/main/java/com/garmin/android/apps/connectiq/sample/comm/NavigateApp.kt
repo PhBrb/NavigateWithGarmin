@@ -64,7 +64,7 @@ class NavigateApp : Application() {
         set(value) {
             field = value
             settings.edit().putString(SOURCE, value.source.name).putBoolean(COMPASS_NORTH, value.compassNorth)
-                .putBoolean(ROADS_FIRST, value.roadsFirst).apply()
+                .putBoolean(ROADS_FIRST, value.roadsFirst).putBoolean(REOPEN, value.reopen).apply()
             notifyChanged()
         }
 
@@ -83,7 +83,7 @@ class NavigateApp : Application() {
         super.onCreate()
         val source = PositionSource.values().firstOrNull { it.name == settings.getString(SOURCE, null) }
         options = WatchOptions(source ?: PositionSource.WATCH, settings.getBoolean(COMPASS_NORTH, false),
-            settings.getBoolean(ROADS_FIRST, true))
+            settings.getBoolean(ROADS_FIRST, true), settings.getBoolean(REOPEN, true))
         watchStatus = getString(R.string.watch_stopped)
         library = Library(this) { main.post { notifyChanged() } }
         library.reload()
@@ -104,6 +104,7 @@ class NavigateApp : Application() {
         const val RUNS = "runs"
         const val COMPASS_NORTH = "compass_north"
         const val ROADS_FIRST = "roads_first"
+        const val REOPEN = "reopen"
         const val KEEP_DOWNLOADS = "keep_downloads"
     }
 }

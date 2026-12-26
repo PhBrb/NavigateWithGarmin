@@ -11,6 +11,7 @@ class NavigateView extends WatchUi.View {
     private const LOAD_AHEAD_METRES = 700.0;
     private const TICK_MS = 250;            // for turning; everything else happens once a second
     private const TICKS_PER_SECOND = 4;
+    private const GOODBYE_MS = 1000;
     private const SAVED_TILES = 40;
     private const SAVED_BYTES = 80000;
     private const MAX_INFO_LINES = 6;
@@ -25,6 +26,7 @@ class NavigateView extends WatchUi.View {
     private var _drawing as Timer.Timer;
     private var _compassOn as Boolean = false;
     private var _backButton as Boolean = false;
+    private var _exitTime as Number = 0;
     private var _swipes as Number = 0;          // to the right, for the phone's log
     private var _infoOpen as Boolean = false;
     private var _shownInfo as String?;
@@ -109,8 +111,19 @@ class NavigateView extends WatchUi.View {
     }
 
     // Call when the back button is pressed, which closes the app.
-    function onBackButton() as Void {
+    // Tells the phone, so that it does not offer to open the app again. This closes the app as soon as the phone
+    // has heard it, or after a moment, or when the button is pressed again.
+    function onBackButton() as Boolean {
+        if (_backButton) {
+            return false;
+        }
         _backButton = true;
+        _exitTime = System.getTimer() + GOODBYE_MS;
+        return _link.sayGoodbye(method(:exit));
+    }
+
+    function exit() as Void {
+        System.exit();
     }
 
     // The info page covers the map, which goes on loading and following below it.
@@ -290,6 +303,9 @@ class NavigateView extends WatchUi.View {
 
     // Looks for a new direction often, but only refreshes the screen when something has changed.
     function onTick() as Void {
+        if (_backButton && System.getTimer() - _exitTime >= 0) {
+            exit();
+        }
         var wasOff = _isScreenOff;
         _isScreenOff = System.getDisplayMode() == System.DISPLAY_MODE_OFF;
         if (!hasPosition()) {
@@ -571,7 +587,7 @@ class NavigateDelegate extends WatchUi.InputDelegate {
             return true;
         }
         if (event.getKey() == WatchUi.KEY_ESC) {
-            _view.onBackButton();
+            return _view.onBackButton();
         }
         if (event.getKey() == WatchUi.KEY_ENTER) {
             if (!_view.isInfoOpen()) {

@@ -70,6 +70,12 @@ class LoadLog(
             1 -> "Watch app closed with the back button on $end after ${ran / 60} min$conditions"
             else -> "Watch app closed by the watch on $end after ${ran / 60} min$conditions"
         }
+        note(text)
+    }
+
+    /** Adds a line to what happened with the watch app. */
+    @Synchronized
+    fun note(text: String) {
         if (text == runs.lastOrNull()) return
         if (runs.size >= MAX_RUNS) runs.removeAt(0)
         runs += text

@@ -115,6 +115,10 @@ class MainActivity : AppCompatActivity() {
             isChecked = app.options.roadsFirst
             setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(roadsFirst = checked) }
         }
+        findViewById<CompoundButton>(R.id.reopen).apply {
+            isChecked = app.options.reopen
+            setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(reopen = checked) }
+        }
         val sources = findViewById<RadioGroup>(R.id.position_source)
         sources.check(SOURCES.getValue(app.options.source))
         sources.setOnCheckedChangeListener { _, id ->

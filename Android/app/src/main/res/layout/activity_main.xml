@@ -122,6 +122,25 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingTop="24dp"
+            android:text="@string/section_reopen" />
+
+        <CheckBox
+            android:id="@+id/reopen"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/reopen" />
+
+        <TextView
+            style="@style/TextAppearance.AppCompat.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/reopen_info" />
+
+        <TextView
+            style="@style/TextAppearance.AppCompat.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="24dp"
             android:text="@string/section_route" />
 
         <TextView

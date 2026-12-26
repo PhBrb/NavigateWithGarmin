@@ -75,6 +75,7 @@ class PhoneLink {
 
     // True after the phone has answered and until several requests stay without an answer.
     var connected as Boolean = false;
+    private var _onGoodbye as (Method() as Void)?;
     var error as Number?;                   // of the last failure, a code of Toybox.Communications
     var loading as Boolean = false;         // also true for tiles that are only loaded ahead
     var loadingVisible as Boolean = false;
@@ -203,6 +204,31 @@ class PhoneLink {
             :method => Communications.HTTP_REQUEST_METHOD_GET,
             :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
         }, method(:onWeb));
+    }
+
+    // Tells the phone that the person closes the app, and calls onDone when it knows. Returns false if there is
+    // nobody to tell.
+    function sayGoodbye(onDone as Method() as Void) as Boolean {
+        if (!connected) {
+            return false;
+        }
+        _onGoodbye = onDone;
+        if (_useWeb) {
+            Communications.makeWebRequest(URL, { "q" => PROTOCOL + "," + _dataId + ",0,-1,-1", "b" => "1" }, {
+                :method => Communications.HTTP_REQUEST_METHOD_GET,
+                :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+            }, method(:onGoodbye));
+        } else {
+            Communications.transmit(["b"] as Array<Communications.TransmitType>, null, new GoodbyeListener(onDone));
+        }
+        return true;
+    }
+
+    function onGoodbye(code as Number, data as Dictionary or String or PersistedContent.Iterator or Null) as Void {
+        var onDone = _onGoodbye;
+        if (onDone != null) {
+            onDone.invoke();
+        }
     }
 
     // The nearest missing tiles as x, y, x, y, ...
@@ -440,6 +466,23 @@ class PhoneLink {
             :fromRepresentation => StringUtil.REPRESENTATION_STRING_BASE64,
             :toRepresentation => StringUtil.REPRESENTATION_BYTE_ARRAY
         }) as ByteArray;
+    }
+}
+
+class GoodbyeListener extends Communications.ConnectionListener {
+    private var _onDone as Method() as Void;
+
+    function initialize(onDone as Method() as Void) {
+        ConnectionListener.initialize();
+        _onDone = onDone;
+    }
+
+    function onComplete() as Void {
+        _onDone.invoke();
+    }
+
+    function onError() as Void {
+        _onDone.invoke();
     }
 }
 

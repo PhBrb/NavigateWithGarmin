@@ -29,6 +29,8 @@ object Protocol {
         val position: Tiles.Point?,
         val tiles: List<Pair<Int, Int>>,
         val webError: Int? = null,
+        /** The person is closing the watch app. */
+        val goodbye: Boolean = false,
         /** Goes with [lastRun]: seconds since the last pulse or -1, and since the screen went on or off, GPS quality, battery, memory in kB. */
         val runDetails: List<Int>? = null,
         /** How the watch app ended before: how, seconds it ran, seconds since then, flags, swipes to the right. */
@@ -40,6 +42,9 @@ object Protocol {
         /** Metres per second while walking, comes with [wantsInfo]. */
         val speed get() = speedCm?.takeIf { it > 0 }?.let { it / 100.0 }
     }
+
+    /** The message that the watch app sends before the person closes it. Web requests carry b=1 instead. */
+    fun isGoodbye(message: List<*>?) = ((message?.singleOrNull() as? List<*>) ?: message) == listOf("b")
 
     /**
      * Understands a message from the watch, or returns null if it is not a valid request.

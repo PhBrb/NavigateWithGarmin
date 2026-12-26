@@ -1,5 +1,6 @@
 package com.garmin.android.apps.connectiq.sample.comm.link
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,6 +14,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -20,6 +22,7 @@ import androidx.core.content.ContextCompat
 import com.garmin.android.apps.connectiq.sample.comm.MainActivity
 import com.garmin.android.apps.connectiq.sample.comm.NavigateApp
 import com.garmin.android.apps.connectiq.sample.comm.R
+import com.garmin.android.apps.connectiq.sample.comm.map.Tiles
 import com.garmin.android.connectiq.ConnectIQ
 import com.garmin.android.connectiq.IQApp
 import com.garmin.android.connectiq.IQDevice
@@ -42,6 +45,10 @@ class WatchService : Service() {
     private lateinit var connectIQ: ConnectIQ
     private lateinit var position: PhonePosition
     private val roadsFirst = RoadsFirst()
+    private val reopener = Reopener(SystemClock::elapsedRealtime)
+    private val checkReopen = Runnable { checkReopener() }
+    private val reopenAlarm =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) AlarmManager.OnAlarmListener { checkReopener() } else null
 
     // While trying web requests.
     private var testing = false
@@ -71,6 +78,7 @@ class WatchService : Service() {
         server = try {
             LocalServer(position = ::positionFor) { request ->
                 main.post {
+                    onContact(request.position, request.goodbye)
                     showActive()
                     wakePosition(request)
                     onWebRequest(request)
@@ -121,6 +129,7 @@ class WatchService : Service() {
     override fun onDestroy() {
         stopped = true
         main.removeCallbacksAndMessages(null)
+        cancelAlarm()
         server?.close()
         position.stop()
         app.removeListener(libraryListener)
@@ -146,6 +155,7 @@ class WatchService : Service() {
         for (device in devices) {
             connectIQ.registerForDeviceEvents(device) { changed, status -> main.post { onStatus(changed, status) } }
             connectIQ.registerForAppEvents(device, watchApp) { from, _, message, _ ->
+                if (Protocol.isGoodbye(message)) main.post { onContact(null, goodbye = true) }
                 Protocol.parseRequest(message)?.let { request ->
                     val entry = app.loadLog.onRequest(request, byMessage = true, phoneState())
                     main.post { answer(from, request, entry) }
@@ -220,6 +230,7 @@ class WatchService : Service() {
 
     private fun answer(device: IQDevice, request: Protocol.Request, entry: LoadLog.Entry?) {
         if (stopped) return
+        onContact(request.position)
         wakePosition(request)
         if (testing) { // the watch gives up on messages after four without an answer
             app.loadLog.onIgnored(entry)
@@ -343,6 +354,56 @@ class WatchService : Service() {
     private fun openOnWatch() = guarded {
         val device = devices.firstOrNull(::isConnected) ?: return@guarded
         connectIQ.openApplication(device, watchApp) { _, _, status -> Log.d(TAG, "Open on watch: $status") }
+    }
+
+    private fun onContact(position: Tiles.Point?, goodbye: Boolean = false) {
+        if (stopped) return
+        if (goodbye) reopener.onGoodbye() else reopener.onContact(position)
+        scheduleReopener()
+    }
+
+    /** An alarm, because the phone may sleep in a pocket, which stops the clock of a [Handler]. */
+    private fun scheduleReopener() {
+        main.removeCallbacks(checkReopen)
+        cancelAlarm()
+        val due = reopener.due ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && reopenAlarm != null) {
+            try {
+                getSystemService(AlarmManager::class.java)
+                    .setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, due, "reopen", reopenAlarm, main)
+                return
+            } catch (e: SecurityException) {
+                Log.w(TAG, "No exact alarm", e)
+            }
+        }
+        main.postDelayed(checkReopen, (due - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+    }
+
+    private fun cancelAlarm() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && reopenAlarm != null) {
+            getSystemService(AlarmManager::class.java).cancel(reopenAlarm)
+        }
+    }
+
+    private fun checkReopener() {
+        if (stopped) return
+        val device = devices.firstOrNull(::isConnected)
+        if (reopener.check(ready && device != null) && app.options.reopen && device != null) offerToReopen(device)
+        scheduleReopener()
+    }
+
+    private fun offerToReopen(device: IQDevice) = guarded {
+        connectIQ.openApplication(device, watchApp) { _, _, status ->
+            main.post {
+                if (stopped) return@post
+                val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
+                app.loadLog.note("Watch app quiet during a walk, offered to reopen it at $time: ${status.name}")
+                if (status == ConnectIQ.IQOpenApplicationStatus.APP_IS_ALREADY_RUNNING) {
+                    reopener.onStillOpen()
+                    scheduleReopener()
+                }
+            }
+        }
     }
 
     private fun show(status: String) {
