@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Base64
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -40,6 +41,14 @@ class WatchService : Service() {
     private val watchApp = IQApp(WATCH_APP_ID)
     private lateinit var connectIQ: ConnectIQ
     private lateinit var position: PhonePosition
+    private val roadsFirst = RoadsFirst()
+
+    // While trying web requests.
+    private var testing = false
+    private var webRequests = 0
+    private val endTest = Runnable {
+        finishTest(if (webRequests == 0) R.string.web_test_nothing else R.string.web_test_no_way_back)
+    }
     private var server: LocalServer? = null
     private var ready = false
     private var stopped = false
@@ -58,14 +67,16 @@ class WatchService : Service() {
         app.serviceRunning = true
         app.watchStatus = getString(R.string.watch_starting)
         app.addListener(libraryListener)
-        position = PhonePosition(this)
+        position = PhonePosition(this) { if (!stopped) app.phonePosition = positionStatus() }
         server = try {
             LocalServer(position = ::positionFor) { request ->
                 main.post {
                     showActive()
                     wakePosition(request)
+                    onWebRequest(request)
                 }
-                messageFor(request)
+                val entry = app.loadLog.onRequest(request, byMessage = false, phoneState())
+                messageFor(request, byMessage = false).also { app.loadLog.onAnswer(entry, it) }
             }
         } catch (e: IOException) {
             Log.w(TAG, "Port ${LocalServer.PORT} is taken, only messages will work", e)
@@ -101,7 +112,9 @@ class WatchService : Service() {
             startForeground(1, notification())
         }
         if (!usesPhone()) position.stop()
+        app.phonePosition = positionStatus()
         if (intent?.action == ACTION_OPEN && ready) openOnWatch()
+        if (intent?.action == ACTION_TEST_WEB) startTest()
         return START_STICKY
     }
 
@@ -119,6 +132,8 @@ class WatchService : Service() {
         }
         worker.shutdown()
         app.serviceRunning = false
+        app.phonePosition = null
+        if (testing) app.webTest = null
         app.watchStatus = getString(R.string.watch_stopped)
         super.onDestroy()
     }
@@ -131,10 +146,49 @@ class WatchService : Service() {
         for (device in devices) {
             connectIQ.registerForDeviceEvents(device) { changed, status -> main.post { onStatus(changed, status) } }
             connectIQ.registerForAppEvents(device, watchApp) { from, _, message, _ ->
-                Protocol.parseRequest(message)?.let { request -> main.post { answer(from, request) } }
+                Protocol.parseRequest(message)?.let { request ->
+                    val entry = app.loadLog.onRequest(request, byMessage = true, phoneState())
+                    main.post { answer(from, request, entry) }
+                }
             }
             onStatus(device, connectIQ.getDeviceStatus(device))
         }
+    }
+
+    /**
+     * Makes a watch that uses messages try web requests. It gets the announcement of other data, so that it asks
+     * for the styles, and then no answers to its messages.
+     */
+    private fun startTest() {
+        val device = devices.firstOrNull(::isConnected)
+        if (!ready || device == null) {
+            app.webTest = getString(R.string.web_test_no_watch)
+            return
+        }
+        testing = true
+        webRequests = 0
+        app.webTest = getString(R.string.web_test_running)
+        main.removeCallbacks(endTest)
+        main.postDelayed(endTest, TEST_MS)
+        waiting = null
+        val announce = {
+            sending = true
+            transmit(device, Protocol.dataMessage(dataId() xor 1)) {}
+        }
+        if (sending) waiting = announce else announce()
+    }
+
+    private fun onWebRequest(request: Protocol.Request) {
+        if (!testing) return
+        webRequests++
+        // Only an answer that came back gives the watch the current data.
+        if (request.dataId == dataId()) finishTest(R.string.web_test_works)
+    }
+
+    private fun finishTest(result: Int) {
+        testing = false
+        main.removeCallbacks(endTest)
+        app.webTest = getString(result)
     }
 
     private fun onStatus(device: IQDevice, status: IQDevice.IQDeviceStatus?) {
@@ -164,15 +218,20 @@ class WatchService : Service() {
         false
     }
 
-    private fun answer(device: IQDevice, request: Protocol.Request) {
+    private fun answer(device: IQDevice, request: Protocol.Request, entry: LoadLog.Entry?) {
         if (stopped) return
-        if (sending) { // the newest request replaces an older one that is still waiting
-            waiting = { answer(device, request) }
+        wakePosition(request)
+        if (testing) { // the watch gives up on messages after four without an answer
+            app.loadLog.onIgnored(entry)
             return
         }
-        if (request.tiles.isEmpty() && request.dataId == dataId()) {
+        if (sending) { // the newest request replaces an older one that is still waiting
+            waiting = { answer(device, request, entry) }
+            return
+        }
+        if (request.tiles.isEmpty() && request.dataId == dataId() && !request.wantsInfo) {
+            app.infoPage.onPosition(app.library.state.route, request.position)
             showActive()
-            wakePosition(request)
             val fields = positionFor(request) ?: return
             sending = true
             transmit(device, Protocol.positionMessage(fields)) {}
@@ -180,20 +239,51 @@ class WatchService : Service() {
         }
         sending = true
         worker.execute {
-            val message = messageFor(request)
-            main.post { transmit(device, message) { showActive() } }
+            val message = messageFor(request, byMessage = true)
+            app.loadLog.onAnswer(entry, message)
+            main.post {
+                transmit(device, message) {
+                    app.loadLog.onDelivered(entry)
+                    showActive()
+                }
+            }
         }
+    }
+
+    /** What may slow the phone down. */
+    private fun phoneState(): String {
+        val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+        return "screen " + (if (power.isInteractive) "on" else "off") + if (power.isPowerSaveMode) " battery saver" else ""
     }
 
     private fun dataId() = Protocol.dataId(app.library.state.dataId, app.options)
 
-    private fun messageFor(request: Protocol.Request) =
-        Protocol.answer(dataId(), request, app.library::tile, { Base64.encodeToString(it, Base64.NO_WRAP) }, app.options)
+    private fun messageFor(request: Protocol.Request, byMessage: Boolean): List<Any> {
+        app.infoPage.onPosition(app.library.state.route, request.position)
+        val dataId = dataId()
+        if (request.wantsInfo && request.dataId == dataId) return Protocol.infoMessage(dataId, app.infoPage.lines(request.speed))
+        return Protocol.answer(dataId, request, app.library::tile, { Base64.encodeToString(it, Base64.NO_WRAP) }, app.options,
+            roadsFirst.takeIf { byMessage && app.options.roadsFirst }) // web requests are fast without it
+    }
 
     private fun usesPhone() = app.options.source != PositionSource.WATCH
 
     private fun wakePosition(request: Protocol.Request) {
         if (!stopped && usesPhone() && Protocol.canUsePhonePosition(request)) position.onWatchAsked()
+    }
+
+    /** What the user should know about the phone's GPS, or null if the watch does not use it. */
+    private fun positionStatus(): String? {
+        if (!usesPhone()) return null
+        return when (position.state()) {
+            PhonePosition.State.NO_PERMISSION -> getString(R.string.phone_gps_no_permission)
+            PhonePosition.State.SWITCHED_OFF -> getString(R.string.phone_gps_switched_off)
+            PhonePosition.State.NO_GPS -> getString(R.string.phone_gps_missing)
+            PhonePosition.State.NOT_ASKED -> getString(R.string.phone_gps_not_asked)
+            PhonePosition.State.SEARCHING -> getString(R.string.phone_gps_searching)
+            PhonePosition.State.ROUGH -> getString(R.string.phone_gps_rough, position.accuracy() ?: 0)
+            PhonePosition.State.WORKING -> getString(R.string.phone_gps_working, position.accuracy() ?: 0)
+        }
     }
 
     private fun positionFor(request: Protocol.Request) =
@@ -291,6 +381,10 @@ class WatchService : Service() {
         private const val TAG = "WatchService"
         private const val CHANNEL = "watch"
         private const val ACTION_OPEN = "open"
+        private const val ACTION_TEST_WEB = "test web"
+
+        /** Four messages without an answer take the watch about 90 seconds. */
+        private const val TEST_MS = 180_000L
         private const val WATCH_APP_ID = "1c673eb3-949a-4ada-8cb6-a3a43df81981"
         private const val SEND_TIMEOUT_MS = 30_000L
 
@@ -299,6 +393,10 @@ class WatchService : Service() {
             if (openOnWatch) intent.action = ACTION_OPEN
             ContextCompat.startForegroundService(context, intent)
         }
+
+        fun testWeb(context: Context) = ContextCompat.startForegroundService(
+            context, Intent(context, WatchService::class.java).setAction(ACTION_TEST_WEB)
+        )
 
         fun stop(context: Context) {
             context.stopService(Intent(context, WatchService::class.java))

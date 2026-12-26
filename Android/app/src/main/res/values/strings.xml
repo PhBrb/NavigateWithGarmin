@@ -3,7 +3,7 @@
     <string name="app_name">Navigate++</string>
 
     <string name="section_watch">Watch</string>
-    <string name="section_route">Route</string>
+    <string name="section_route">Routes</string>
     <string name="section_maps">Maps</string>
     <string name="section_position">Position on the watch</string>
     <string name="section_debug">Debug</string>
@@ -11,8 +11,10 @@
     <string name="open_on_watch">Open on watch</string>
     <string name="start">Connect</string>
     <string name="stop">Stop</string>
-    <string name="choose_route">Choose GPX file</string>
+    <string name="choose_route">Add GPX file</string>
     <string name="remove_route">Remove</string>
+    <string name="remove_route_name">Remove %1$s</string>
+    <string name="remove_route_question">Remove the route %1$s from this app? The file you added it from stays.</string>
     <string name="choose_folder">Choose map folder</string>
 
     <string name="watch_stopped">Stopped</string>
@@ -30,6 +32,7 @@
         <item>Start</item>
         <item>Zoom</item>
         <item>Turn the map</item>
+        <item>More information</item>
         <item>Close</item>
         <item>Move the map</item>
         <item>Arrow in the middle</item>
@@ -45,9 +48,10 @@
         <item>Open Navigate++ in the list of apps on the watch, or tap \"Open on watch\" in this app. The phone can stay in your pocket, but this app has to stay connected.</item>
         <item>Tap twice quickly on the upper half of the screen to zoom in, or on the lower half to zoom out. There are four steps. A single tap does nothing, so you can use it to light up the screen.</item>
         <item>Press the upper button to switch between two views: the map turns so that your direction is up, or north stays up.</item>
-        <item>Press the lower button. The watch remembers the last place, the zoom and the map around you.</item>
+        <item>Swipe to the right to see the time, the battery of the watch, the distance left on your route from the point on it that is closest to you, the distance travelled along the route, the time of arrival, and the sunset. The arrival uses your average speed over the last 20 seconds of walking. Swipe to the left or press the lower button to go back to the map. Grey values are old, because this phone did not answer.</item>
+        <item>Press the lower button while you see the map. The watch remembers the last place, the zoom and the map around you.</item>
         <item>This is not possible. Your position is always in the middle. To look at other places, use \"Show map on this phone\".</item>
-        <item>This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points. Green means that the position is current. Grey means that it is old or missing.</item>
+        <item>This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points, or stays as it was if the compass gives nothing new. Green means that the position is current. Grey means that it is old or missing.</item>
         <item>North on the map.</item>
         <item>North according to the compass of the watch. It is only there if you switch it on under \"Debug\" in this app. If the dot is inside the ring, both agree.</item>
         <item>Your planned route. The legend of the map on this phone explains the other lines and symbols.</item>
@@ -57,7 +61,9 @@
         <item>Parts of the map are on their way from the phone.</item>
     </string-array>
 
-    <string name="route_none">No route chosen</string>
+    <string name="route_empty">No routes yet. Add a GPX file to see your path on the map.</string>
+    <string name="route_none">No route selected. The map works without one.</string>
+    <string name="route_selected">Tap the selected route again to have no route.</string>
     <string name="route_unnamed">Unnamed route</string>
     <string name="route_info">%1$s, %2$.1f km</string>
     <string name="route_failed">This file could not be read as a GPX route</string>
@@ -122,10 +128,36 @@
     <string name="source_phone">GPS of this phone, saves the battery of the watch</string>
     <string name="source_both">Both together, for a better position</string>
     <string name="source_info">With the GPS of this phone, the watch turns on its own GPS when it gets no position from the phone for 25 seconds.</string>
+    <string name="loads_none">Map loading speed: nothing measured yet. It is measured while the watch loads several map tiles in a row.</string>
+    <string name="loads_summary">Map loading speed: %1$d answers with %2$.0f kB.\nPreparing an answer on this phone: %3$.2f s\nSending it, until the watch asks for more: %4$.1f s, at most %5$.1f s\nThat is %6$.1f kB per second.</string>
+    <string name="loads_info">Times are the middle value of all answers. The details hold the time of day and sizes, but no places, route or map names.</string>
+    <string name="loads_subject">Navigate++ map loading speed</string>
+    <string name="share_loads">Share details</string>
+    <string name="clear_loads">Start over</string>
+    <string name="web_test">Try web requests</string>
+    <string name="web_test_info">The watch can ask for the map by web request or by message. If it uses messages, this makes it try web requests.</string>
+    <string name="web_test_running">Trying web requests. Keep the watch app open with its screen on. This takes up to 3 minutes, and the watch says \"Waiting for phone\" meanwhile.</string>
+    <string name="web_test_works">Web requests work. The watch uses them now and loads the map again.</string>
+    <string name="web_test_nothing">No web request reached this app. The watch goes on with messages.</string>
+    <string name="web_test_no_way_back">Web requests reached this app, but the answers did not reach the watch. It goes on with messages.</string>
+    <string name="web_test_no_watch">The watch is not connected.</string>
+    <string name="version">Version %1$s</string>
+    <string name="phone_gps_not_used">GPS of this phone: not used.</string>
+    <string name="phone_gps_stopped">GPS of this phone: off, because the connection to the watch is stopped. Tap \"Connect\" above.</string>
+    <string name="phone_gps_no_permission">GPS of this phone: not allowed. Allow the precise location for this app.</string>
+    <string name="phone_gps_switched_off">GPS of this phone: the location is switched off in the settings of the phone.</string>
+    <string name="phone_gps_missing">This phone has no GPS.</string>
+    <string name="phone_gps_not_asked">GPS of this phone: off. It starts when the watch app asks for the position.</string>
+    <string name="phone_gps_searching">GPS of this phone: on, searching for the position.</string>
+    <string name="phone_gps_rough">GPS of this phone: on, still searching. Until then the watch gets a rough position from Wi-Fi and mobile networks, accurate to about %1$d m.</string>
+    <string name="phone_gps_working">GPS of this phone: on, accurate to about %1$d m. The watch gets this position.</string>
+    <string name="section_loading">Loading the map on the watch</string>
+    <string name="roads_first">Send roads and paths first by message</string>
+    <string name="roads_first_info">The four map tiles around you appear on the watch with only the route, roads and paths, and get everything else right after. This is only for messages, which are slow. Web requests bring whole tiles at once.</string>
     <string name="source_no_permission">Without the precise location the watch can only use its own GPS.</string>
 
     <string name="compass_north">Show compass north on the watch</string>
-    <string name="compass_north_info">Puts a light blue ring at the edge of the watch screen, where the compass of the watch sees north. The red dot is the north of the map, which turns by GPS while you walk. When both agree, the dot is inside the ring.</string>
+    <string name="compass_north_info">Puts a light blue ring at the edge of the watch screen, where the compass of the watch sees north. The red dot is the north of the map, which turns by GPS while you walk. When both agree, the dot is inside the ring. The watch may close the app at random while this is on.</string>
 
     <string name="open_map">Show map on this phone</string>
     <string name="map_title">Map</string>

@@ -94,6 +94,20 @@ not reach Android with some versions of Garmin Connect
 A position is `[latitude, longitude, accuracy, speed, course, age]`: 1e-7 degrees, metres, 0.1 m/s, degrees or -1, and
 0.1 seconds. When the watch asks by message and lacks no tiles, the phone sends it as `["p", latitude, ...]`.
 
+A single number after the pairs is the code of the last web request that failed, for the log of the phone app.
+
+The first web request after the app was opened also has `e=how,ran,ago,flags,swipes`, which tells how the app ended
+before. how: 0 crashed, 1 back button, 2 closed by the watch. ran and ago are seconds, after a crash both are from the
+last full minute. flags: 1 screen off, 2 compass on, 4 opened from a glance. swipes counts swipes to the right.
+With it comes `d=pulse,screen,quality,battery,memory`: seconds since the last pulse (-1 for none) and since the screen
+went on or off, GPS quality 0 to 4, percent, and kB. Without a wrist there is no pulse.
+
+`q=4,dataId,8,px,py,speed` asks for the lines of the info page. The answer is `["i",dataId,name,value,...]`
+with texts that the watch shows below its battery, up to five lines. speed is the average while walking in cm/s, or 0.
+
+A tile that comes with a higher level than the watch asked for is shown, but the watch keeps asking for it. The
+phone app uses this to send only the route, roads and paths of the four tiles around the position first, with level 9.
+
 The watch starts with dataId 0 and so gets the styles first. `level` 0 asks for everything, 1 leaves out the
 details. `px` and `py` are the position in tiles times 256, or -1. `shapes` and `styles` are Base64, because
 Garmin's Android SDK cannot send bytes. `shapes` is an empty string if there is nothing in the tile.

@@ -6,7 +6,8 @@ import Toybox.System;
 // arm with the watch points anywhere. GPS knows no direction while standing still, then the compass counts.
 //
 // The watch may report a direction or speed that is stuck, so this compares them with the way between the
-// positions, which shows a turn later but cannot be stuck.
+// positions, which shows a turn later but cannot be stuck. A compass that works never gives the same reading
+// for long. If it does, the last direction stays.
 class Direction {
     private const WALKING = 0.8;            // metres per second
     private const STANDING = 0.4;
@@ -15,6 +16,7 @@ class Direction {
     private const STOP_TURN = 0.035;        // about 2 degrees
     private const COMPASS_WEIGHT = 0.3;     // of a new reading, the rest is the average so far
     private const COURSE_WEIGHT = 0.6;
+    private const COMPASS_STUCK_MS = 3000;
     private const TURN_PER_TICK = 0.4;      // part of the remaining turn, so that the map swings gently
 
     private const WAY = 10.0;               // metres, long enough to tell a direction from inexact positions
@@ -29,7 +31,8 @@ class Direction {
     private var _isWalking as Boolean = false;
     private var _slowSince as Number?;
     private var _course as Float?;
-    private var _compass as Float?;
+    private var _compass as Float?;         // null while it is stuck
+    private var _compassTime as Number = 0; // when the reading changed
     private var _isTurning as Boolean = false;
 
     // The latest reading of the compass, not smoothed, for checking it.
@@ -104,16 +107,26 @@ class Direction {
     }
 
     function onCompass(heading as Float?) as Void {
+        var before = reading;
         reading = heading;
-        if (heading != null) {
+        var now = System.getTimer();
+        if (heading != null && before != null && heading != before) {
+            _compassTime = now;
             _compass = mix(_compass, heading, COMPASS_WEIGHT);
+        } else if (now - _compassTime > COMPASS_STUCK_MS) {
+            _compass = null;
         }
+    }
+
+    private function target() as Float? {
+        return _isWalking && _course != null ? _course : _compass;
     }
 
     // Moves the shown direction on. Returns true when it has changed.
     function tick() as Boolean {
-        var target = _isWalking && _course != null ? _course : _compass;
+        var target = target();
         if (target == null) {
+            _isTurning = false;
             return false;
         }
         var rest = between(shown, target);
@@ -130,7 +143,7 @@ class Direction {
 
     // Shows the current direction without swinging there, for a screen that was off.
     function jump() as Void {
-        var target = _isWalking && _course != null ? _course : _compass;
+        var target = target();
         if (target != null) {
             shown = target;
         }

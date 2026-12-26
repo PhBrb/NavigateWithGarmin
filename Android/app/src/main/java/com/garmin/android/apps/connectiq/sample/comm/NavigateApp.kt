@@ -3,12 +3,17 @@ package com.garmin.android.apps.connectiq.sample.comm
 import android.app.Application
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.text.format.DateFormat
+import com.garmin.android.apps.connectiq.sample.comm.link.InfoPage
+import com.garmin.android.apps.connectiq.sample.comm.link.LoadLog
 import com.garmin.android.apps.connectiq.sample.comm.link.PositionSource
 import com.garmin.android.apps.connectiq.sample.comm.link.WatchOptions
 import com.garmin.android.apps.connectiq.sample.comm.make.Downloads
 import com.garmin.android.apps.connectiq.sample.comm.make.MapJob
 import com.garmin.android.apps.connectiq.sample.comm.map.Library
 import java.io.File
+import java.util.Date
 
 /** Holds what the screen and the background service share. */
 class NavigateApp : Application() {
@@ -21,7 +26,29 @@ class NavigateApp : Application() {
             field = value
             notifyChanged()
         }
+
+    /** What the user should know about the phone's GPS for the watch, or null. Change it on the main thread. */
+    var phonePosition: String? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                notifyChanged()
+            }
+        }
     var serviceRunning = false
+
+    /** What came out of trying web requests, or null. Change it on the main thread. */
+    var webTest: String? = null
+        set(value) {
+            field = value
+            notifyChanged()
+        }
+    val loadLog by lazy {
+        LoadLog(
+            SystemClock::elapsedRealtime, savedRuns = settings.getString(RUNS, null)?.lines().orEmpty().filter { it.isNotEmpty() },
+            saveRuns = { settings.edit().putString(RUNS, it.joinToString("\n")).apply() }
+        )
+    }
 
     /** Change it on the main thread. */
     var mapJob: MapJob = MapJob.Idle
@@ -36,7 +63,8 @@ class NavigateApp : Application() {
     var options = WatchOptions()
         set(value) {
             field = value
-            settings.edit().putString(SOURCE, value.source.name).putBoolean(COMPASS_NORTH, value.compassNorth).apply()
+            settings.edit().putString(SOURCE, value.source.name).putBoolean(COMPASS_NORTH, value.compassNorth)
+                .putBoolean(ROADS_FIRST, value.roadsFirst).apply()
             notifyChanged()
         }
 
@@ -46,13 +74,16 @@ class NavigateApp : Application() {
         set(value) = settings.edit().putBoolean(KEEP_DOWNLOADS, value).apply()
     private val settings by lazy { getSharedPreferences("watch", MODE_PRIVATE) }
 
+    val infoPage by lazy { InfoPage(settings, { DateFormat.getTimeFormat(this).format(Date(it)) }) }
+
     private val main = Handler(Looper.getMainLooper())
     private val listeners = mutableSetOf<() -> Unit>()
 
     override fun onCreate() {
         super.onCreate()
         val source = PositionSource.values().firstOrNull { it.name == settings.getString(SOURCE, null) }
-        options = WatchOptions(source ?: PositionSource.WATCH, settings.getBoolean(COMPASS_NORTH, false))
+        options = WatchOptions(source ?: PositionSource.WATCH, settings.getBoolean(COMPASS_NORTH, false),
+            settings.getBoolean(ROADS_FIRST, true))
         watchStatus = getString(R.string.watch_stopped)
         library = Library(this) { main.post { notifyChanged() } }
         library.reload()
@@ -70,7 +101,9 @@ class NavigateApp : Application() {
 
     private companion object {
         const val SOURCE = "source"
+        const val RUNS = "runs"
         const val COMPASS_NORTH = "compass_north"
+        const val ROADS_FIRST = "roads_first"
         const val KEEP_DOWNLOADS = "keep_downloads"
     }
 }

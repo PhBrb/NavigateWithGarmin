@@ -95,6 +95,11 @@ class MapRenderer {
         return _busy;
     }
 
+    // True while the picture on the screen has an unfinished tile. Do not refresh the screen then.
+    function isAdding() as Boolean {
+        return _busy && _isAdding;
+    }
+
     // Whether a tile lies in the newest picture, finished or not.
     function covers(tileX as Number, tileY as Number) as Boolean {
         var reachX = _size / 2 / _nextScaleX;
@@ -148,7 +153,8 @@ class MapRenderer {
         _busy = true;
     }
 
-    // Puts a tile that has just arrived into the picture, without drawing the others again.
+    // Puts a tile that has just arrived into the picture, without drawing the others again. It may be there
+    // already with less in it. Everything it had comes again, so it needs no clearing and does not go blank.
     function add(tile as Tile) as Void {
         _added.add(tile);
         if (!_busy) {
@@ -179,10 +185,6 @@ class MapRenderer {
         }
         var dc = bitmap.getDc();
         dc.setClip(left, top, right - left, bottom - top);
-        var background = (_styles as StyleSheet).background;
-        dc.setColor(background, background);
-        dc.fillRectangle(left, top, right - left, bottom - top);
-        // The tile may replace one with less in it.
         var symbols = [] as Array<Symbol>;
         for (var i = 0; i < _symbols.size(); i++) {
             var symbol = _symbols[i];
@@ -235,13 +237,8 @@ class MapRenderer {
                 _tile = 0;
                 _layer++;
                 if (_layer >= layers) {
-                    var added = _isAdding;
                     finish(dc);
-                    budget -= 100;
-                    if (added && _busy && budget > 0) {
-                        continue;       // the next added tile, in the same picture
-                    }
-                    return true;
+                    return true;        // to show it before the next added tile is begun
                 }
                 budget -= 10;
                 continue;

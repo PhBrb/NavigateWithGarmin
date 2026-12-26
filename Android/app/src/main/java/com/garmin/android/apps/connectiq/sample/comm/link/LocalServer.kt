@@ -84,10 +84,15 @@ class LocalServer(
     /** /tiles?q=1,dataId,details,x,y,x,y,... with the same fields as a message from the watch. */
     private fun parse(target: String): Protocol.Request? {
         if (target.substringBefore('?') != "/tiles") return null
-        val query = target.substringAfter('?', "").split('&').firstOrNull { it.startsWith("q=") } ?: return null
-        val fields = URLDecoder.decode(query.substring(2), "UTF-8").split(',').map { it.toIntOrNull() }
-        return Protocol.parseRequest(listOf("q") + fields)
+        val parameters = target.substringAfter('?', "").split('&')
+        val fields = numbers(parameters, "q=") ?: return null
+        val lastRun = numbers(parameters, "e=")?.filterNotNull()?.takeIf { it.size == 5 }
+        val details = numbers(parameters, "d=")?.filterNotNull()?.takeIf { it.size == 5 }
+        return Protocol.parseRequest(listOf("q") + fields)?.copy(lastRun = lastRun, runDetails = details)
     }
+
+    private fun numbers(parameters: List<String>, name: String) = parameters.firstOrNull { it.startsWith(name) }
+        ?.let { URLDecoder.decode(it.substring(name.length), "UTF-8").split(',').map { number -> number.toIntOrNull() } }
 
     override fun close() = socket.close()
 

@@ -36,6 +36,9 @@ object Tiles {
     /** Filled areas: lakes, forests, buildings and squares. */
     val SOLID = setOf(8, 11, BUILDING, SQUARE)
 
+    /** The route, trails, paths, tracks, cycle paths and roads. */
+    private val ROADS = setOf(ROUTE, 2, 3, 4, 5, 6, 16, 17, 18, 19, 20)
+
     fun isDetail(kind: Int) = kind in DETAILS
 
     /** Roads of all widths share one entry in the legend. */
@@ -126,6 +129,13 @@ object Tiles {
                 out.write(tile, start - 2, size)
             }
         }
+        return out.toByteArray()
+    }
+
+    /** Only the route, roads and paths of [tile]. */
+    fun roads(tile: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream()
+        forEachShape(tile) { kind, start, count -> if (kind in ROADS) out.write(tile, start - 2, 2 + 2 * count) }
         return out.toByteArray()
     }
 
