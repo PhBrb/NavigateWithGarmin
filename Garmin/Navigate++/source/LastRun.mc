@@ -1,3 +1,4 @@
+import Toybox.Activity;
 import Toybox.Application;
 import Toybox.Lang;
 import Toybox.System;
@@ -7,6 +8,7 @@ import Toybox.Time;
 // start tells it to the phone.
 module LastRun {
     const KEY = "run";
+    const NOTE_MS = 60000;
 
     enum { CRASHED, BACK_BUTTON, CLOSED_BY_WATCH }
 
@@ -14,37 +16,84 @@ module LastRun {
 
     var _start as Number = 0;
     var _fromGlance as Boolean = false;
+    var _nextNote as Number = 0;
 
-    // Returns how the run before ended as "how,seconds it ran,seconds since then,flags,swipes", or null.
-    // After a crash nobody noted the end, then the seconds count from the start.
-    function begin(fromGlance as Boolean) as String? {
+    // The watch may close apps when it leaves the wrist, and without a wrist there is no pulse.
+    var _pulseTime as Number?;
+    var _screenTime as Number = 0;          // when the screen went on or off
+    var _screenOff as Boolean = false;
+    var _quality as Number = 0;             // of the position
+
+    // Returns how the run before ended as two texts, or null. The first is "how,seconds it ran,seconds since
+    // then,flags,swipes", the second has the numbers of details(). After a crash nobody noted the end, so this
+    // is from the last minute before it.
+    function begin(fromGlance as Boolean) as Array<String>? {
         var report = null;
         _start = Time.now().value();
         _fromGlance = fromGlance;
+        _screenTime = System.getTimer();
+        _nextNote = _screenTime + NOTE_MS;
         try {
             var run = Application.Storage.getValue(KEY);
-            if (run instanceof Array && run.size() == 5) {
-                report = run[0] + "," + run[1] + "," + (_start - (run[2] as Number)) + "," + run[3] + "," + run[4];
+            if (run instanceof Array && run.size() >= 5) {
+                var details = "";
+                for (var i = 5; i < run.size(); i++) {
+                    details += (i > 5 ? "," : "") + run[i];
+                }
+                report = [run[0] + "," + run[1] + "," + (_start - (run[2] as Number)) + "," + run[3] + "," + run[4],
+                    details] as Array<String>;
             }
-            store(CRASHED, 0, 0);
         } catch (e) {
             System.println("Last run: " + e.getErrorMessage());
         }
+        store(CRASHED, 0, 0);
         return report;
     }
 
-    function end(byButton as Boolean, screenOff as Boolean, compassOn as Boolean, swipes as Number) as Void {
-        try {
-            store(byButton ? BACK_BUTTON : CLOSED_BY_WATCH,
-                (screenOff ? SCREEN_OFF : 0) | (compassOn ? COMPASS_ON : 0), swipes);
-        } catch (e) {
-            System.println("Last run: " + e.getErrorMessage());
+    // Call every second. Notes now and then that the app is still running.
+    function check(screenOff as Boolean, compassOn as Boolean, quality as Number, swipes as Number) as Void {
+        var now = System.getTimer();
+        var pulse = Activity.getActivityInfo().currentHeartRate;
+        if (pulse != null && pulse > 0) {
+            _pulseTime = now;
+        }
+        if (screenOff != _screenOff) {
+            _screenOff = screenOff;
+            _screenTime = now;
+        }
+        _quality = quality;
+        if (now - _nextNote >= 0) {
+            _nextNote = now + NOTE_MS;
+            store(CRASHED, flags(screenOff, compassOn), swipes);
         }
     }
 
+    function end(byButton as Boolean, screenOff as Boolean, compassOn as Boolean, swipes as Number) as Void {
+        store(byButton ? BACK_BUTTON : CLOSED_BY_WATCH, flags(screenOff, compassOn), swipes);
+    }
+
+    function flags(screenOff as Boolean, compassOn as Boolean) as Number {
+        return (screenOff ? SCREEN_OFF : 0) | (compassOn ? COMPASS_ON : 0) | (_fromGlance ? FROM_GLANCE : 0);
+    }
+
+    // Seconds since the last pulse or -1, seconds since the screen went on or off, quality of the position,
+    // battery in percent, memory in use in kB.
+    function details() as Array<Number> {
+        var now = System.getTimer();
+        var pulse = _pulseTime;
+        var stats = System.getSystemStats();
+        return [pulse == null ? -1 : (now - pulse) / 1000, (now - _screenTime) / 1000, _quality,
+            stats.battery.toNumber(), stats.usedMemory / 1000] as Array<Number>;
+    }
+
     function store(how as Number, flags as Number, swipes as Number) as Void {
-        var now = Time.now().value();
-        Application.Storage.setValue(KEY, [how, now - _start, now, flags | (_fromGlance ? FROM_GLANCE : 0), swipes]
-            as Array<Application.Storage.ValueType>);
+        try {
+            var now = Time.now().value();
+            var run = [how, now - _start, now, flags, swipes] as Array<Application.Storage.ValueType>;
+            run.addAll(details() as Array<Application.Storage.ValueType>);
+            Application.Storage.setValue(KEY, run);
+        } catch (e) {
+            System.println("Last run: " + e.getErrorMessage());
+        }
     }
 }

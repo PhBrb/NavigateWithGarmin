@@ -180,7 +180,7 @@ class NavigateView extends WatchUi.View {
         }
     }
 
-    function setLastRun(lastRun as String?) as Void {
+    function setLastRun(lastRun as Array<String>?) as Void {
         _link.lastRun = lastRun;
     }
 
@@ -188,9 +188,9 @@ class NavigateView extends WatchUi.View {
         LastRun.end(_backButton, System.getDisplayMode() == System.DISPLAY_MODE_OFF, _compassOn, _swipes);
     }
 
-    // Without a listener the watch may keep returning the same old compass reading. But with one, a
-    // vivoactive 5 closes apps at random, without an error (forums.garmin.com, "App Quits Unexpectedly").
-    // So there is only one while the compass is needed.
+    // Without a listener the watch may keep returning the same old compass reading, which Direction notices.
+    // But with one, a vivoactive 5 may close apps at random, without an error (forums.garmin.com, "App Quits
+    // Unexpectedly"). So there only is one while the person wants to see the compass itself.
     private function setCompass(on as Boolean) as Void {
         if (on != _compassOn) {
             _compassOn = on;
@@ -200,7 +200,7 @@ class NavigateView extends WatchUi.View {
 
     function onShow() as Void {
         _link.resume();
-        setCompass(true);
+        setCompass(compassNorth() != null);
         _direction.onCompass(Sensor.getInfo().heading);
         _direction.jump();
         _clock.start(method(:onTick), TICK_MS, true);
@@ -295,7 +295,7 @@ class NavigateView extends WatchUi.View {
         if (!hasPosition()) {
             _direction.onPositionLost();
         }
-        setCompass(!_isScreenOff && (_direction.usesCompass() || compassNorth() != null));
+        setCompass(!_isScreenOff && compassNorth() != null);
         _direction.onCompass(Sensor.getInfo().heading);
         if (_isScreenOff) {
             _direction.jump();
@@ -336,6 +336,7 @@ class NavigateView extends WatchUi.View {
     }
 
     function onClock() as Void {
+        LastRun.check(_isScreenOff, _compassOn, hasPosition() ? _accuracy : 0, _swipes);
         locator.check(_isScreenOff);
         takeStyles();
         var renderer = _renderer;

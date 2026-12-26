@@ -29,6 +29,8 @@ object Protocol {
         val position: Tiles.Point?,
         val tiles: List<Pair<Int, Int>>,
         val webError: Int? = null,
+        /** Goes with [lastRun]: seconds since the last pulse or -1, and since the screen went on or off, GPS quality, battery, memory in kB. */
+        val runDetails: List<Int>? = null,
         /** How the watch app ended before: how, seconds it ran, seconds since then, flags, swipes to the right. */
         val lastRun: List<Int>? = null,
         val speedCm: Int? = null

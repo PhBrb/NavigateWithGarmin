@@ -30,7 +30,7 @@ Maps can also be made on a PC, for example for areas that are too big for the ph
 | More information | Swipe to the right to see the time, the battery of the watch, the distance left on your route from the point on it that is closest to you, the distance travelled along the route, the time of arrival, and the sunset. The arrival uses your average speed over the last 20 seconds of walking. Swipe to the left or press the lower button to go back to the map. Grey values are old, because the phone did not answer. |
 | Close | Press the lower button while you see the map. The watch remembers the last place, the zoom and the map around you. |
 | Move the map | This is not possible. Your position is always in the middle. To look at other places, use "Show map on this phone". |
-| Arrow in the middle | This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points. Green means that the position is current. Grey means that it is old or missing. |
+| Arrow in the middle | This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points, or stays as it was if the compass gives nothing new. Green means that the position is current. Grey means that it is old or missing. |
 | Red dot at the edge | North on the map. |
 | Light blue ring at the edge | North according to the compass of the watch. It is only there if you switch it on under "Debug" in the phone app. If the dot is inside the ring, both agree. |
 | Pink line | Your planned route. The legend of the map on the phone explains the other lines and symbols. |
