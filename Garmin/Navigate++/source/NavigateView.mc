@@ -560,17 +560,21 @@ class NavigateView extends WatchUi.View {
 
     // An arrow in walking direction, or where the watch points while standing. It is grey while the position is uncertain.
     private function drawPosition(dc as Dc) as Void {
-        var angle = _northUp ? _direction.shown : 0.0;
+        drawShape(dc, [[0, -16], [11, 12], [0, 6], [-11, 12]] as Array<Array<Number>>,
+            _northUp ? _direction.shown : 0.0, hasPosition() ? 0x00FF00 : 0xAAAAAA);
+    }
+
+    // Fills a shape with a black border. Its points count from the middle of the screen, around which it is turned.
+    private function drawShape(dc as Dc, shape as Array<Array<Number>>, angle as Float, color as Number) as Void {
         var cos = Math.cos(angle);
         var sin = Math.sin(angle);
-        var shape = [[0, -16], [11, 12], [0, 6], [-11, 12]] as Array<Array<Number>>;
         var points = [] as Array<Point2D>;
         for (var i = 0; i < shape.size(); i++) {
             var x = shape[i][0];
             var y = shape[i][1];
             points.add([dc.getWidth() / 2 + x * cos - y * sin, dc.getHeight() / 2 + x * sin + y * cos] as Point2D);
         }
-        dc.setColor(hasPosition() ? 0x00FF00 : 0xAAAAAA, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.fillPolygon(points);
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
@@ -593,12 +597,13 @@ class NavigateView extends WatchUi.View {
             (dc.getHeight() / 2 - radius * Math.cos(reading)).toNumber());
     }
 
-    // A red mark at the edge of the screen that points north.
+    // A red triangle at the edge of the screen that points north. It is slim, because one with equal sides seems
+    // to point elsewhere when it is turned, and small enough to fit into the ring of the compass and
+    // to stay clear of the scale.
     private function drawNorth(dc as Dc) as Void {
-        var angle = _northUp ? 0.0 : -_direction.shown;
-        var radius = dc.getWidth() / 2 - 10;
-        dc.setColor(0xFF0000, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(dc.getWidth() / 2 + radius * Math.sin(angle), dc.getHeight() / 2 - radius * Math.cos(angle), 7);
+        var tip = 3 - dc.getHeight() / 2;
+        drawShape(dc, [[0, tip], [8, tip + 23], [-8, tip + 23]] as Array<Array<Number>>,
+            _northUp ? 0.0 : -_direction.shown, 0xFF0000);
     }
 
     private function drawScale(dc as Dc, metres as Number) as Void {
