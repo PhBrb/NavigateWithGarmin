@@ -17,7 +17,12 @@ module LastRun {
     enum { SCREEN_OFF = 1, COMPASS_ON = 2, FROM_GLANCE = 4 }
     const SWITCHES_SHIFT = 3;               // the parts that were off follow, see Switches
 
+    const TYPE_SHIFT = 24;                  // the type of the recorded activity follows, plus 1, or 0 without one
+    const USED = 10;                        // where a run has the battery it used, which the phone does not get
+    const MIN_SECONDS = 600;                // before that, the steps of the battery level are too coarse
+
     var _start as Number = 0;
+    var _startLevel as Float = 0.0;
     var _fromGlance as Boolean = false;
     var _nextNote as Number = 0;
 
@@ -33,6 +38,7 @@ module LastRun {
     function begin(fromGlance as Boolean) as Array<String>? {
         var report = null;
         _start = Time.now().value();
+        _startLevel = System.getSystemStats().battery;
         _fromGlance = fromGlance;
         _screenTime = System.getTimer();
         _nextNote = _screenTime + NOTE_MS;
@@ -40,7 +46,7 @@ module LastRun {
             var run = Application.Storage.getValue(KEY);
             if (run instanceof Array && run.size() >= 5) {
                 var details = "";
-                for (var i = 5; i < run.size(); i++) {
+                for (var i = 5; i < run.size() && i < USED; i++) {
                     details += (i > 5 ? "," : "") + run[i];
                 }
                 remember(run as Array<Number>);
@@ -74,17 +80,20 @@ module LastRun {
         }
     }
 
-    // Keeps how, seconds, end and flags of the last runs, to show them on the watch.
+    // Keeps how, seconds, end, flags and used battery of the last runs, to show them on the watch.
     function remember(run as Array<Number>) as Void {
         var runs = Application.Storage.getValue(HISTORY_KEY);
-        var all = [run.slice(0, 4)] as Array<Array<Number>>;
+        var short = run.slice(0, 4) as Array<Number>;
+        short.add(run.size() > USED ? run[USED] : 0);
+        var all = [short] as Array<Array<Number>>;
         if (runs instanceof Array) {
             all.addAll((runs as Array<Array<Number>>).slice(0, MAX_HISTORY - 1));
         }
         Application.Storage.setValue(HISTORY_KEY, all as Array<Application.Storage.ValueType>);
     }
 
-    // Two texts for each run, the newest first: when and how it ended, and what was switched off.
+    // Two texts for each run, the newest first: when and how it ended, and how long it was, the battery that the
+    // whole watch used per hour, the type of activity and what was switched off.
     function history() as Array<Array<String>> {
         var texts = [] as Array<Array<String>>;
         var runs = Application.Storage.getValue(HISTORY_KEY);
@@ -95,9 +104,17 @@ module LastRun {
             var run = runs[i] as Array<Number>;
             var end = Time.Gregorian.info(new Time.Moment(run[2]), Time.FORMAT_SHORT);
             var off = Switches.describe(run[3] >> SWITCHES_SHIFT);
+            var type = (run[3] >> TYPE_SHIFT) & 7;
+            var text = run[1] / 60 + " min";
+            if (run.size() > 4 && run[4] > 0 && run[1] >= MIN_SECONDS) {
+                text += ", " + (run[4] * 360.0 / run[1]).format("%.1f") + " %/h";
+            }
+            if (type > 0 && type <= Recording.TYPES.size()) {
+                text += ", " + Recording.TYPES[type - 1];
+            }
             texts.add([end.day + "." + end.month + ". " + end.hour.format("%02d") + ":" + end.min.format("%02d") + " "
                 + (run[0] == BACK_BUTTON ? "button" : run[0] == CLOSED_BY_WATCH ? "watch" : "crash"),
-                run[1] / 60 + " min, " + (off.length() == 0 ? "all on" : "off: " + off)] as Array<String>);
+                text + (off.length() == 0 ? "" : ", off: " + off)] as Array<String>);
         }
         return texts;
     }
@@ -108,7 +125,11 @@ module LastRun {
 
     function flags(screenOff as Boolean, compassOn as Boolean) as Number {
         return (screenOff ? SCREEN_OFF : 0) | (compassOn ? COMPASS_ON : 0) | (_fromGlance ? FROM_GLANCE : 0)
-            | ((Switches.mask | Switches.failed) << SWITCHES_SHIFT);
+            | ((Switches.mask | Switches.failed) << SWITCHES_SHIFT) | (recorded() << TYPE_SHIFT);
+    }
+
+    function recorded() as Number {
+        return ((Switches.mask | Switches.failed) & (1 << Switches.RECORDING)) != 0 ? 0 : Recording.type + 1;
     }
 
     // Seconds since the last pulse or -1, seconds since the screen went on or off, quality of the position,
@@ -126,6 +147,8 @@ module LastRun {
             var now = Time.now().value();
             var run = [how, now - _start, now, flags, swipes] as Array<Application.Storage.ValueType>;
             run.addAll(details() as Array<Application.Storage.ValueType>);
+            // In 0.1 percent. It is negative after charging.
+            run.add(((_startLevel - System.getSystemStats().battery) * 10).toNumber());
             Application.Storage.setValue(KEY, run);
         } catch (e) {
             System.println("Last run: " + e.getErrorMessage());

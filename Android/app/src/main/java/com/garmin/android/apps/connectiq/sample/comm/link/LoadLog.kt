@@ -63,7 +63,8 @@ class LoadLog(
         val conditions = listOfNotNull(
             "screen off".takeIf { flags and 1 != 0 }, "compass on".takeIf { flags and 2 != 0 },
             "opened from a glance".takeIf { flags and 4 != 0 }, "swipes to the right: $swipes".takeIf { swipes > 0 },
-            SWITCHES.filterIndexed { i, _ -> flags shr (3 + i) and 1 != 0 }.takeIf { it.isNotEmpty() }?.joinToString(" + ", "switched off: ")
+            SWITCHES.filterIndexed { i, _ -> flags shr (3 + i) and 1 != 0 }.takeIf { it.isNotEmpty() }?.joinToString(" + ", "switched off: "),
+            ACTIVITIES.getOrNull((flags shr 24 and 7) - 1)?.let { "recorded as $it" }
         ).plus(details?.let(::describe).orEmpty()).joinToString("") { ", $it" }
         val text = when (how) {
             0 -> if (ran == 0) "Watch app opened on $end crashed or lost power within a minute$conditions"
@@ -169,6 +170,9 @@ class LoadLog(
             "GPS of the watch", "web requests", "phone messages", "map picture", "turning", "compass", "pulse", "fast timer",
             "saving", "black screen", "recording", "screen reading", "timer"
         )
+
+        /** The types of the recorded activity, see Recording.mc. */
+        private val ACTIVITIES = listOf("hiking", "generic", "indoor walking", "meditation")
 
         /** So many tiles the watch asks for at most. */
         private const val WATCH_MAX = 12

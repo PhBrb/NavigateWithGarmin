@@ -38,11 +38,20 @@ module Switches {
         return text;
     }
 
-    // A switch for each part, and below them how the app ended the last few times.
+    // After the types comes the choice to record nothing.
+    function activityName(choice as Number) as String {
+        return choice < Recording.TYPES.size() ? Recording.TYPES[choice] : "No activity";
+    }
+
+    // The type of the recorded activity or none, a switch for each other part, and below them how the app ended the last few times.
     function menu() as WatchUi.Menu2 {
         var menu = new WatchUi.Menu2({ :title => "Switch off" });
+        menu.addItem(new WatchUi.MenuItem("Activity type", activityName(isOn(RECORDING) ? Recording.type : Recording.TYPES.size()),
+            Recording.TYPE_KEY, null));
         for (var i = 0; i < NAMES.size(); i++) {
-            menu.addItem(new WatchUi.ToggleMenuItem(NAMES[i], null, i, isOn(i), null));
+            if (i != RECORDING) {
+                menu.addItem(new WatchUi.ToggleMenuItem(NAMES[i], null, i, isOn(i), null));
+            }
         }
         var runs = LastRun.history();
         for (var i = 0; i < runs.size(); i++) {
@@ -55,23 +64,37 @@ module Switches {
 class SwitchesDelegate extends WatchUi.Menu2InputDelegate {
     private var _view as NavigateView;
     private var _mask as Number;
+    private var _type as Number;
 
     function initialize(view as NavigateView) {
         Menu2InputDelegate.initialize();
         _view = view;
         _mask = Switches.mask;
+        _type = Recording.type;
     }
 
     function onSelect(item as WatchUi.MenuItem) as Void {
         var part = item.getId();
         if (part instanceof Number && item instanceof WatchUi.ToggleMenuItem) {
             _mask = item.isEnabled() ? _mask & ~(1 << part) : _mask | (1 << part);
+        } else if (Recording.TYPE_KEY.equals(part)) {
+            var bit = 1 << Switches.RECORDING;
+            var choice = (_mask & bit) != 0 ? 0 : _type + 1;
+            if (choice < Recording.TYPES.size()) {
+                _type = choice;
+                _mask &= ~bit;
+            } else {
+                _mask |= bit;
+            }
+            item.setSubLabel(Switches.activityName(choice));
+            WatchUi.requestUpdate();
         }
     }
 
     // A change closes the app. The next start is a new run without the parts.
     function onBack() as Void {
-        if (_mask != Switches.mask) {
+        if (_mask != Switches.mask || _type != Recording.type) {
+            Application.Storage.setValue(Recording.TYPE_KEY, _type);
             Application.Storage.setValue(Switches.KEY, _mask);
             _view.exitByButton();
         }

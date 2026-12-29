@@ -12,6 +12,7 @@ class NavigateApp extends Application.AppBase {
 
     function onStart(state as Dictionary?) as Void {
         Switches.load();
+        Recording.load();
         _lastRun = LastRun.begin(state != null && (state[:launchedFromGlance] as Boolean?) == true);
     }
 

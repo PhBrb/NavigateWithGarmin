@@ -99,7 +99,8 @@ A single number after the pairs is the code of the last web request that failed,
 The first web request after the app was opened also has `e=how,ran,ago,flags,swipes`, which tells how the app ended
 before. how: 0 crashed, 1 back button, 2 closed by the watch. ran and ago are seconds, after a crash both are from the
 last full minute. flags: 1 screen off, 2 compass on, 4 opened from a glance, and from 8 on a bit for each part
-that was switched off for a test, in the order of `Switches.mc`. swipes counts swipes to the right.
+that was switched off for a test, in the order of `Switches.mc`. Bits 24 to 26 are
+1 plus the type of the recorded activity in the order of `Recording.mc`, or 0 without one. swipes counts swipes to the right.
 With it comes `d=pulse,screen,quality,battery,memory`: seconds since the last pulse (-1 for none) and since the screen
 went on or off, GPS quality 0 to 4, percent, and kB. Without a wrist there is no pulse.
 
