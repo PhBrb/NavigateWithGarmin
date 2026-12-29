@@ -43,6 +43,7 @@ class NavigateView extends WatchUi.View {
     private var _screen as Number = 0;
     private var _direction as Direction;
     private var _speed as WalkingSpeed = new WalkingSpeed();
+    private var _batteryUse as BatteryUse = new BatteryUse();
     private var _hasTurned as Boolean = false;
     private var _isScreenOff as Boolean = false;
     private var _zoom as Number = 0;
@@ -159,9 +160,16 @@ class NavigateView extends WatchUi.View {
             hour = hour % 12 == 0 ? 12 : hour % 12;
         }
         var texts = [hour + ":" + time.min.format("%02d"),
-            _battery, Math.round(System.getSystemStats().battery).format("%d") + " %"] as Array<String>;
+            _battery, batteryText()] as Array<String>;
         texts.addAll(_link.infoLines);
         return texts;
+    }
+
+    // Such as "82 %, 6.1 %/h", or only the level while the use is not known yet.
+    private function batteryText() as String {
+        var text = Math.round(System.getSystemStats().battery).format("%d") + " %";
+        var use = _batteryUse.perHour();
+        return use == null ? text : text + ", " + use.format("%.1f") + " %/h";
     }
 
     // Everything the info page shows in one text, to notice changes.
@@ -353,6 +361,7 @@ class NavigateView extends WatchUi.View {
 
     function onClock() as Void {
         LastRun.check(_isScreenOff, _compassOn, hasPosition() ? _accuracy : 0, _swipes);
+        _batteryUse.check();
         locator.check(_isScreenOff);
         takeStyles();
         var renderer = _renderer;
