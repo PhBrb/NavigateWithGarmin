@@ -36,6 +36,7 @@ Maps can also be made on a PC, for example for areas that are too big for the ph
 | Light blue ring at the edge | North according to the compass of the watch. It is only there if you switch it on under "Debug" in the phone app. If the dot is inside the ring, both agree. |
 | Pink line | Your planned route. The legend of the map on the phone explains the other lines and symbols. |
 | Bar at the bottom | The scale: 50, 100, 200 or 500 m, depending on the zoom. The two larger ones leave out details such as buildings. |
+| Time at the top | The time of day. |
 | "Press again to close" | You pressed the lower button. The app only closes when you press it again within three seconds, so that one press by accident does no harm. |
 | "Waiting for GPS" | There is no current position. Outdoors it can take a few minutes. The map shows the last known place. |
 | "Waiting for phone" | The phone does not answer. Check that Bluetooth is on, that Garmin Connect is running, and that the phone app does not say "Stopped". The map that is already on the watch stays visible. A number in brackets is an error code that helps to find the cause. |

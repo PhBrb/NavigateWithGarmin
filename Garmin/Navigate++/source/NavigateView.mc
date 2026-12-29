@@ -53,6 +53,8 @@ class NavigateView extends WatchUi.View {
     // What the screen shows. It is only refreshed when this changes.
     private var _shownX as Double = 0.0d;
     private var _shownY as Double = 0.0d;
+    private var _shownMinute as Number = -1;
+    private var _shownTime as String = "";
     private var _shownStatus as String?;
     private var _shownReading as Float?;
     private var _shownNotice as String?;
@@ -435,6 +437,7 @@ class NavigateView extends WatchUi.View {
             || (compassNorth() != null && _direction.reading != _shownReading)
             || ((_x - _shownX) * scaleX()).abs() >= 1
             || ((_y - _shownY) * scaleY()).abs() >= 1
+            || System.getClockTime().min != _shownMinute
             || !same(status(), _shownStatus)
             || !same(_link.notice(), _shownNotice);
     }
@@ -465,6 +468,11 @@ class NavigateView extends WatchUi.View {
         _shownX = _x;
         _shownY = _y;
         _hasTurned = false;
+        var minute = System.getClockTime().min;
+        if (minute != _shownMinute) {
+            _shownMinute = minute;
+            _shownTime = infoTexts()[0];
+        }
         _shownStatus = status();
         _shownReading = _direction.reading;
         _shownNotice = _link.notice();
@@ -569,11 +577,15 @@ class NavigateView extends WatchUi.View {
         return _link.loadingVisible ? _loadingMap : null;
     }
 
+    // The time of day, and below it what the app is waiting for.
     private function drawStatus(dc as Dc) as Void {
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        if (Switches.isOn(Switches.TIMER)) {        // without it the time would stand still
+            dc.drawText(dc.getWidth() / 2, 30, Graphics.FONT_XTINY, _shownTime, Graphics.TEXT_JUSTIFY_CENTER);
+        }
         var text = _shownStatus;
         if (text != null) {
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
-            dc.drawText(dc.getWidth() / 2, 30, Graphics.FONT_XTINY, text,
+            dc.drawText(dc.getWidth() / 2, 30 + dc.getFontHeight(Graphics.FONT_XTINY), Graphics.FONT_XTINY, text,
                 Graphics.TEXT_JUSTIFY_CENTER);
         }
     }
