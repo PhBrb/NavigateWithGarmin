@@ -122,6 +122,43 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingTop="24dp"
+            android:text="@string/section_reopen" />
+
+        <CheckBox
+            android:id="@+id/reopen"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/reopen" />
+
+        <TextView
+            style="@style/TextAppearance.AppCompat.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/reopen_info" />
+
+        <Button
+            android:id="@+id/try_reopen"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/reopen_try" />
+
+        <CheckBox
+            android:id="@+id/stop_after_goodbye"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/stop_after_goodbye" />
+
+        <TextView
+            style="@style/TextAppearance.AppCompat.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/stop_after_goodbye_info" />
+
+        <TextView
+            style="@style/TextAppearance.AppCompat.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="24dp"
             android:text="@string/section_route" />
 
         <TextView

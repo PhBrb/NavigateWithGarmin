@@ -1,5 +1,6 @@
 package com.garmin.android.apps.connectiq.sample.comm.link
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,9 +14,11 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.garmin.android.apps.connectiq.sample.comm.MainActivity
 import com.garmin.android.apps.connectiq.sample.comm.NavigateApp
@@ -42,6 +45,15 @@ class WatchService : Service() {
     private lateinit var connectIQ: ConnectIQ
     private lateinit var position: PhonePosition
     private val roadsFirst = RoadsFirst()
+    private val reopener = Reopener(SystemClock::elapsedRealtime)
+    private val notifyClosed = Runnable { if (!stopped) notifyClosed() }
+    private val reopenAlarm = Alarm("reopen") { checkReopener() }
+
+    /** The person closed the watch app, so the notification of this service should not stay forever. */
+    private val stopAlarm = Alarm("stop") {
+        app.stoppedByItself = true
+        stopSelf()
+    }
 
     // While trying web requests.
     private var testing = false
@@ -72,6 +84,7 @@ class WatchService : Service() {
         server = try {
             LocalServer(position = ::positionFor, way = ::wayFor) { request ->
                 main.post {
+                    onContact(request.goodbye)
                     showActive()
                     wakePosition(request)
                     onWebRequest(request)
@@ -114,14 +127,19 @@ class WatchService : Service() {
         }
         if (!usesPhone()) position.stop()
         app.phonePosition = positionStatus()
+        app.stoppedByItself = false
+        stopAlarm.cancel()
         if (intent?.action == ACTION_OPEN && ready) openOnWatch()
         if (intent?.action == ACTION_TEST_WEB) startTest()
+        if (intent?.action == ACTION_NOTIFY) notifyClosed()
         return START_STICKY
     }
 
     override fun onDestroy() {
         stopped = true
         main.removeCallbacksAndMessages(null)
+        reopenAlarm.cancel()
+        stopAlarm.cancel()
         server?.close()
         position.stop()
         app.removeListener(libraryListener)
@@ -147,9 +165,13 @@ class WatchService : Service() {
         for (device in devices) {
             connectIQ.registerForDeviceEvents(device) { changed, status -> main.post { onStatus(changed, status) } }
             connectIQ.registerForAppEvents(device, watchApp) { from, _, message, _ ->
+                if (Protocol.isGoodbye(message)) main.post { onContact(goodbye = true) }
                 Protocol.parseRequest(message)?.let { request ->
                     val entry = app.loadLog.onRequest(request, byMessage = true, phoneState())
-                    main.post { answer(from, request, entry) }
+                    main.post {
+                        onContact() // not in answer(), which may run again after a goodbye
+                        answer(from, request, entry)
+                    }
                 }
             }
             onStatus(device, connectIQ.getDeviceStatus(device))
@@ -363,6 +385,105 @@ class WatchService : Service() {
         connectIQ.openApplication(device, watchApp) { _, _, status -> Log.d(TAG, "Open on watch: $status") }
     }
 
+    private fun onContact(goodbye: Boolean = false) {
+        if (stopped) return
+        if (goodbye) reopener.onGoodbye() else reopener.onContact()
+        main.removeCallbacks(notifyClosed)
+        NotificationManagerCompat.from(this).cancel(CLOSED_NOTIFICATION)
+        scheduleReopener()
+        if (goodbye && app.stopAfterGoodbye) stopAlarm.set(SystemClock.elapsedRealtime() + STOP_MS) else stopAlarm.cancel()
+    }
+
+    /** Calls [action] at a time, also while the phone sleeps in a pocket, which stops the clock of a [Handler]. */
+    private inner class Alarm(private val tag: String, private val action: () -> Unit) {
+        private val run = Runnable { if (!stopped) action() }
+        private val listener = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) AlarmManager.OnAlarmListener { run.run() } else null
+
+        fun set(due: Long) {
+            cancel()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && listener != null) {
+                try {
+                    getSystemService(AlarmManager::class.java)
+                        .setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, due, tag, listener, main)
+                    return
+                } catch (e: SecurityException) {
+                    Log.w(TAG, "No exact alarm", e)
+                }
+            }
+            main.postDelayed(run, (due - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+        }
+
+        fun cancel() {
+            main.removeCallbacks(run)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && listener != null) {
+                getSystemService(AlarmManager::class.java).cancel(listener)
+            }
+        }
+    }
+
+    private fun scheduleReopener() {
+        val due = reopener.due
+        if (due == null) reopenAlarm.cancel() else reopenAlarm.set(due)
+    }
+
+    private fun checkReopener() {
+        if (stopped) return
+        val device = devices.firstOrNull(::isConnected)
+        if (reopener.check(ready && device != null) && app.options.reopen && device != null) offerToReopen(device)
+        scheduleReopener()
+    }
+
+    private fun offerToReopen(device: IQDevice) = guarded {
+        if (reopener.offers == 1) {
+            // On the watch the notification would cover the question, so it leaves some time to answer that.
+            val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+            power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NavigatePlusPlus:closed").acquire(PROMPT_MS + 1000)
+            main.postDelayed(notifyClosed, PROMPT_MS)
+        }
+        connectIQ.openApplication(device, watchApp) { _, _, status ->
+            main.post {
+                if (stopped) return@post
+                val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
+                app.loadLog.note("Watch app quiet, offered to reopen it at $time: ${status.name}")
+                if (status == ConnectIQ.IQOpenApplicationStatus.APP_IS_ALREADY_RUNNING) {
+                    main.removeCallbacks(notifyClosed)
+                    reopener.onStillOpen()
+                    scheduleReopener()
+                }
+            }
+        }
+    }
+
+    /** Garmin Connect shows the notifications of the phone on the watch, together with their buttons. */
+    private fun notifyClosed() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(
+                CLOSED_CHANNEL, getString(R.string.reopen_channel), NotificationManager.IMPORTANCE_HIGH
+            ))
+        }
+        val intent = Intent(this, WatchService::class.java).setAction(ACTION_OPEN)
+        val open = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(this, 1, intent, PendingIntent.FLAG_IMMUTABLE)
+        } else {
+            PendingIntent.getService(this, 1, intent, PendingIntent.FLAG_IMMUTABLE)
+        }
+        val notification = NotificationCompat.Builder(this, CLOSED_CHANNEL)
+            .setContentTitle(getString(R.string.reopen_title))
+            .setContentText(getString(R.string.reopen_text))
+            .setSmallIcon(R.drawable.ic_notification)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(open)
+            .addAction(R.drawable.ic_notification, getString(R.string.reopen_action), open)
+            .setTimeoutAfter(Reopener.GIVE_UP_MS)
+            .build()
+        try {
+            NotificationManagerCompat.from(this).notify(CLOSED_NOTIFICATION, notification)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Not allowed to notify", e)
+        }
+    }
+
     private fun show(status: String) {
         if (!stopped) app.watchStatus = status
     }
@@ -398,8 +519,13 @@ class WatchService : Service() {
     companion object {
         private const val TAG = "WatchService"
         private const val CHANNEL = "watch"
+        private const val CLOSED_CHANNEL = "closed"
+        private const val CLOSED_NOTIFICATION = 3
+        private const val PROMPT_MS = 15_000L
+        private const val STOP_MS = 600_000L
         private const val ACTION_OPEN = "open"
         private const val ACTION_TEST_WEB = "test web"
+        private const val ACTION_NOTIFY = "notify"
 
         /** Four messages without an answer take the watch about 90 seconds. */
         private const val TEST_MS = 180_000L
@@ -414,6 +540,11 @@ class WatchService : Service() {
 
         fun testWeb(context: Context) = ContextCompat.startForegroundService(
             context, Intent(context, WatchService::class.java).setAction(ACTION_TEST_WEB)
+        )
+
+        /** Shows the notification about a closed watch app, to try it. */
+        fun tryNotification(context: Context) = ContextCompat.startForegroundService(
+            context, Intent(context, WatchService::class.java).setAction(ACTION_NOTIFY)
         )
 
         fun stop(context: Context) {

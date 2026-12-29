@@ -101,6 +101,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<TextView>(R.id.version).text = getString(R.string.version, versionOf(packageName))
         onClick(R.id.share_loads) { shareLoads() }
+        onClick(R.id.try_reopen) { WatchService.tryNotification(this) }
         onClick(R.id.web_test) { WatchService.testWeb(this) }
         onClick(R.id.clear_loads) {
             app.loadLog.clear()
@@ -114,6 +115,14 @@ class MainActivity : AppCompatActivity() {
         findViewById<CompoundButton>(R.id.roads_first).apply {
             isChecked = app.options.roadsFirst
             setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(roadsFirst = checked) }
+        }
+        findViewById<CompoundButton>(R.id.reopen).apply {
+            isChecked = app.options.reopen
+            setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(reopen = checked) }
+        }
+        findViewById<CompoundButton>(R.id.stop_after_goodbye).apply {
+            isChecked = app.stopAfterGoodbye
+            setOnCheckedChangeListener { _, checked -> app.stopAfterGoodbye = checked }
         }
         val sources = findViewById<RadioGroup>(R.id.position_source)
         sources.check(SOURCES.getValue(app.options.source))
@@ -143,7 +152,7 @@ class MainActivity : AppCompatActivity() {
         app.addListener(refresh)
         app.library.reload()
         // After a restart in the background Android keeps the location from the service until the app is seen.
-        if (app.serviceRunning && app.options.source != PositionSource.WATCH) WatchService.start(this)
+        if (app.stoppedByItself || app.serviceRunning && app.options.source != PositionSource.WATCH) WatchService.start(this)
         show()
     }
 

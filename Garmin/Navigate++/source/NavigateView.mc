@@ -10,7 +10,8 @@ import Toybox.WatchUi;
 class NavigateView extends WatchUi.View {
     private const LOAD_AHEAD_METRES = 700.0;
     private const TICK_MS = 250;            // for turning; everything else happens once a second
-    private const TICKS_PER_SECOND = 4;
+    private const GOODBYE_MS = 1000;
+    private const CLOSE_MS = 3000;          // for the second press of the back button
     private const SAVED_TILES = 40;
     private const SAVED_BYTES = 80000;
     private const MAX_INFO_LINES = 6;
@@ -25,11 +26,13 @@ class NavigateView extends WatchUi.View {
     private var _drawing as Timer.Timer;
     private var _compassOn as Boolean = false;
     private var _backButton as Boolean = false;
+    private var _backTime as Number?;           // of a first press that waits for the second one
     private var _swipes as Number = 0;          // to the right, for the phone's log
     private var _infoOpen as Boolean = false;
     private var _shownInfo as String?;
     private var _isDrawing as Boolean = false;
     private var _ticks as Number = 0;
+    private var _ticksPerSecond as Number = 4;
     private var _redraw as Boolean = true;
 
     private var _x as Double = 0.0d;        // position in tiles
@@ -54,6 +57,7 @@ class NavigateView extends WatchUi.View {
     private var _shownReading as Float?;
     private var _shownNotice as String?;
 
+    private var _pressAgain as String;
     private var _waitingForGps as String;
     private var _waitingForPhone as String;
     private var _loadingMap as String;
@@ -68,6 +72,7 @@ class NavigateView extends WatchUi.View {
         _direction = new Direction();
         _cache = new TileCache();
         _link = new PhoneLink(_cache, method(:onTile), locator.method(:onPhoneFix));
+        _pressAgain = WatchUi.loadResource(Rez.Strings.PressAgain) as String;
         _waitingForGps = WatchUi.loadResource(Rez.Strings.WaitingForGps) as String;
         _waitingForPhone = WatchUi.loadResource(Rez.Strings.WaitingForPhone) as String;
         _loadingMap = WatchUi.loadResource(Rez.Strings.LoadingMap) as String;
@@ -80,7 +85,7 @@ class NavigateView extends WatchUi.View {
 
     function save() as Void {
         var state = new SavedState();
-        if (_located && _link.saveTo(state)) {
+        if (Switches.isOn(Switches.SAVING) && _located && _link.saveTo(state)) {
             state.lat = 90.0d - _y / Shapes.TILES_PER_DEGREE;
             state.lon = _x / Shapes.TILES_PER_DEGREE - 180.0d;
             state.zoom = _zoom;
@@ -94,7 +99,8 @@ class NavigateView extends WatchUi.View {
     // Returns when that was, in seconds, or 0.
     function restore() as Number {
         var state = new SavedState();
-        if (!state.load()) {
+        _northUp = !Switches.isOn(Switches.TURNING);
+        if (!Switches.isOn(Switches.SAVING) || !state.load()) {
             return 0;
         }
         setPosition(state.lat, state.lon, Position.QUALITY_NOT_AVAILABLE, null, null);
@@ -104,18 +110,53 @@ class NavigateView extends WatchUi.View {
         if (styles != null && state.zoom < styles.metresPerPixel.size()) {
             _zoom = state.zoom;
         }
-        _northUp = state.northUp;
+        _northUp = _northUp || state.northUp;
         return state.time;
     }
 
     function onLayout(dc as Dc) as Void {
         _screen = dc.getWidth();
-        _renderer = new MapRenderer(_cache, _screen);
+        if (Switches.isOn(Switches.PICTURE)) {
+            _renderer = new MapRenderer(_cache, _screen);
+        }
     }
 
-    // Call when the back button is pressed, which closes the app.
-    function onBackButton() as Void {
+    // Call when the back button is pressed on the map. Only a second press closes the app, because the first may
+    // be an accident.
+    function onBackButton() as Boolean {
+        if (_backButton || isClosing()) {
+            return close();
+        }
+        _backTime = System.getTimer();
+        WatchUi.requestUpdate();
+        return true;
+    }
+
+    private function isClosing() as Boolean {
+        var time = _backTime;
+        return time != null && System.getTimer() - time < CLOSE_MS;
+    }
+
+    // Closes the app because the person wants it.
+    // Tells the phone, so that it does not offer to open the app again. This closes the app as soon as the phone
+    // has heard it, or after a moment, or when this is called again.
+    function close() as Boolean {
+        if (_backButton) {
+            exit();
+            return true;
+        }
         _backButton = true;
+        if (_link.sayGoodbye(method(:exit))) {
+            _clock.stop();
+            _clock.start(method(:exit), GOODBYE_MS, false);
+        } else {
+            exit();         // while recording, the watch leaves closing the app to the app
+        }
+        return true;
+    }
+
+    function exit() as Void {
+        System.exit();
     }
 
     // The info page covers the map, which goes on loading and following below it.
@@ -227,7 +268,7 @@ class NavigateView extends WatchUi.View {
     }
 
     function noteEnd() as Void {
-        LastRun.end(_backButton, System.getDisplayMode() == System.DISPLAY_MODE_OFF, _compassOn, _swipes);
+        LastRun.end(_backButton, isDark(), _compassOn, _swipes);
     }
 
     // Without a listener the watch may keep returning the same old compass reading, which Direction notices.
@@ -241,15 +282,36 @@ class NavigateView extends WatchUi.View {
     }
 
     function onShow() as Void {
+        if (_backButton) {
+            return;         // back from the switches, only waiting for the goodbye
+        }
         _link.resume();
         setCompass(compassNorth() != null);
-        _direction.onCompass(Sensor.getInfo().heading);
+        _direction.onCompass(heading());
         _direction.jump();
-        _clock.start(method(:onTick), TICK_MS, true);
+        if (!Switches.isOn(Switches.FAST_TIMER)) {
+            _ticksPerSecond = 1;
+        }
+        if (Switches.isOn(Switches.TIMER)) {        // without it there is no map, and nothing is current
+            _clock.start(method(:onTick), _ticksPerSecond == 1 ? 1000 : TICK_MS, true);
+        }
     }
 
     function onHide() as Void {
         stop();
+    }
+
+    // Without reading it, the app goes on as if the screen were on.
+    private function isDark() as Boolean {
+        return Switches.isOn(Switches.SCREEN_STATE) && System.getDisplayMode() == System.DISPLAY_MODE_OFF;
+    }
+
+    private function heading() as Float? {
+        return Switches.isOn(Switches.COMPASS) ? Sensor.getInfo().heading : null;
+    }
+
+    function openSwitches() as Void {
+        WatchUi.pushView(Switches.menu(), new SwitchesDelegate(self), WatchUi.SLIDE_IMMEDIATE);
     }
 
     function onSensor(info as Sensor.Info) as Void {
@@ -288,7 +350,7 @@ class NavigateView extends WatchUi.View {
     }
 
     function toggleNorthUp() as Void {
-        _northUp = !_northUp;
+        _northUp = !_northUp || !Switches.isOn(Switches.TURNING);
         WatchUi.requestUpdate();
     }
 
@@ -333,12 +395,12 @@ class NavigateView extends WatchUi.View {
     // Looks for a new direction often, but only refreshes the screen when something has changed.
     function onTick() as Void {
         var wasOff = _isScreenOff;
-        _isScreenOff = System.getDisplayMode() == System.DISPLAY_MODE_OFF;
+        _isScreenOff = isDark();
         if (!hasPosition()) {
             _direction.onPositionLost();
         }
         setCompass(!_isScreenOff && compassNorth() != null);
-        _direction.onCompass(Sensor.getInfo().heading);
+        _direction.onCompass(heading());
         if (_isScreenOff) {
             _direction.jump();
         } else if (_direction.tick()) {
@@ -351,9 +413,11 @@ class NavigateView extends WatchUi.View {
             }
             // Going off, this leaves a black screen, because the watch shows its last picture for a
             // moment when it lights up again.
-            WatchUi.requestUpdate();
+            if (!_isScreenOff || Switches.isOn(Switches.BLACK_SCREEN)) {
+                WatchUi.requestUpdate();
+            }
         }
-        _ticks = (_ticks + 1) % TICKS_PER_SECOND;
+        _ticks = (_ticks + 1) % _ticksPerSecond;
         if (_ticks == 0) {
             onClock();
         } else {
@@ -454,7 +518,7 @@ class NavigateView extends WatchUi.View {
         _shownWay = _link.wayBack.version();
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
-        if (System.getDisplayMode() == System.DISPLAY_MODE_OFF) {
+        if (isDark()) {
             return;
         }
         if (isAskingForWay()) {
@@ -546,6 +610,9 @@ class NavigateView extends WatchUi.View {
     }
 
     private function status() as String? {
+        if (isClosing()) {
+            return _pressAgain;
+        }
         if (!hasPosition()) {
             return _waitingForGps;
         }
@@ -627,12 +694,20 @@ class NavigateDelegate extends WatchUi.InputDelegate {
         return false;
     }
 
+    // For looking for errors, so it takes a swipe to the info page and a long touch there.
+    function onHold(event as ClickEvent) as Boolean {
+        if (_view.isInfoOpen()) {
+            _view.openSwitches();
+        }
+        return true;
+    }
+
     function onKey(event as KeyEvent) as Boolean {
         if (event.getKey() == WatchUi.KEY_ESC && (_view.answerQuestion(false) || _view.closeInfo())) {
             return true;
         }
         if (event.getKey() == WatchUi.KEY_ESC) {
-            _view.onBackButton();
+            return _view.onBackButton();
         }
         if (event.getKey() == WatchUi.KEY_ENTER) {
             if (_view.answerQuestion(true)) {
@@ -645,6 +720,6 @@ class NavigateDelegate extends WatchUi.InputDelegate {
             }
             return true;
         }
-        return false;       // the back button closes the app
+        return false;
     }
 }

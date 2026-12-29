@@ -11,10 +11,13 @@ class NavigateApp extends Application.AppBase {
     }
 
     function onStart(state as Dictionary?) as Void {
+        Switches.load();
+        Recording.load();
         _lastRun = LastRun.begin(state != null && (state[:launchedFromGlance] as Boolean?) == true);
     }
 
     function onStop(state as Dictionary?) as Void {
+        Recording.discard();        // first, so that nothing else can keep it from happening
         var view = _view;
         if (view != null) {
             view.noteEnd();
@@ -29,6 +32,10 @@ class NavigateApp extends Application.AppBase {
         _view = view;
         view.setLastRun(_lastRun);
         view.locator.start(view.restore());
+        if (Switches.isOn(Switches.RECORDING) && !Recording.start()) {
+            Recording.discard();
+            Switches.failed = 1 << Switches.RECORDING;
+        }
         return [view, new NavigateDelegate(view)];
     }
 }

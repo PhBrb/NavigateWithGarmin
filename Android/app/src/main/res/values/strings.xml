@@ -47,11 +47,11 @@
         <item>\"Loading map\"</item>
     </string-array>
     <string-array name="help_texts">
-        <item>Open Navigate++ in the list of apps on the watch, or tap \"Open on watch\" in this app. The phone can stay in your pocket, but this app has to stay connected.</item>
+        <item>Open this app once, then open Navigate++ in the list of apps on the watch, or tap \"Open on watch\" in this app. The phone can stay in your pocket, but this app has to stay connected.</item>
         <item>Tap twice quickly on the upper half of the screen to zoom in, or on the lower half to zoom out. There are four steps. A single tap does nothing, so you can use it to light up the screen.</item>
         <item>Press the upper button to switch between two views: the map turns so that your direction is up, or north stays up.</item>
         <item>Swipe to the right to see the time, the battery of the watch, the distance left on your route from the point on it that is closest to you, the distance travelled along the route, the time of arrival, and the sunset. The arrival uses your average speed over the last 20 seconds of walking. Swipe to the left or press the lower button to go back to the map. Grey values are old, because this phone did not answer.</item>
-        <item>Press the lower button while you see the map. The watch remembers the last place, the zoom and the map around you.</item>
+        <item>Press the lower button twice within three seconds while you see the map. After the first press the watch shows \"Press again to close\". The watch remembers the last place, the zoom and the map around you.</item>
         <item>This is not possible. Your position is always in the middle. To look at other places, use \"Show map on this phone\".</item>
         <item>This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points, or stays as it was if the compass gives nothing new. Green means that the position is current. Grey means that it is old or missing.</item>
         <item>North on the map.</item>
@@ -161,6 +161,16 @@
     <string name="section_loading">Loading the map on the watch</string>
     <string name="roads_first">Send roads and paths first by message</string>
     <string name="roads_first_info">The four map tiles around you appear on the watch with only the route, roads and paths, and get everything else right after. This is only for messages, which are slow. Web requests bring whole tiles at once.</string>
+    <string name="section_reopen">When the watch closes the app</string>
+    <string name="reopen">Offer to reopen it</string>
+    <string name="reopen_info">The watch sometimes closes apps by itself. If Navigate++ goes quiet on the watch without being closed with the lower button, the watch asks after about a minute whether to open it again, up to three times. Your phone also shows a notification with a button for it, which the watch shows too if Garmin Connect may forward the notifications of this app.</string>
+    <string name="reopen_try">Try the notification</string>
+    <string name="stop_after_goodbye">Disconnect 10 minutes after I close it</string>
+    <string name="stop_after_goodbye_info">After you close Navigate++ on the watch, this app stops sending the map and its notification disappears. Open this app again before your next walk, because the watch cannot start it.</string>
+    <string name="reopen_channel">Reopening the watch app</string>
+    <string name="reopen_title">Navigate++ was closed on the watch</string>
+    <string name="reopen_text">Open it again to go on with the map.</string>
+    <string name="reopen_action">Open on watch</string>
     <string name="source_no_permission">Without the precise location the watch can only use its own GPS.</string>
 
     <string name="compass_north">Show compass north on the watch</string>

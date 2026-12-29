@@ -79,6 +79,7 @@ class PhoneLink {
 
     // True after the phone has answered and until several requests stay without an answer.
     var connected as Boolean = false;
+    private var _onGoodbye as (Method() as Void)?;
     var error as Number?;                   // of the last failure, a code of Toybox.Communications
     var loading as Boolean = false;         // also true for tiles that are only loaded ahead
     var loadingVisible as Boolean = false;
@@ -90,7 +91,10 @@ class PhoneLink {
         _onTile = onTile;
         _notBefore = System.getTimer();
         _nextCheck = _notBefore;
-        Communications.registerForPhoneAppMessages(method(:onPhone) as Communications.PhoneMessageCallback);
+        _useWeb = Switches.isOn(Switches.WEB);
+        if (Switches.isOn(Switches.MESSAGES)) {
+            Communications.registerForPhoneAppMessages(method(:onPhone) as Communications.PhoneMessageCallback);
+        }
     }
 
     function notice() as String? {
@@ -125,7 +129,10 @@ class PhoneLink {
             onFailure(Communications.BLE_CONNECTION_UNAVAILABLE);
             return;
         }
-        if (!_useWeb && _hasWorked && !_isIdle && now - _nextProbe >= 0) {
+        if (!_useWeb && !Switches.isOn(Switches.MESSAGES)) {
+            return;             // both ways are switched off
+        }
+        if (canChange() && !_useWeb && _hasWorked && !_isIdle && now - _nextProbe >= 0) {
             // Without tiles the answer is short, so that a failure does not take long to notice.
             _isProbing = true;
             _waiting = true;
@@ -219,6 +226,33 @@ class PhoneLink {
         }, method(:onWeb));
     }
 
+    // Tells the phone that the person closes the app, and calls onDone when it knows. Returns false if there is
+    // nobody to tell.
+    function sayGoodbye(onDone as Method() as Void) as Boolean {
+        // An answer may be missing for a moment, but the phone still has to know.
+        if (!(connected || System.getDeviceSettings().phoneConnected)
+                || !(Switches.isOn(Switches.WEB) || Switches.isOn(Switches.MESSAGES))) {
+            return false;
+        }
+        _onGoodbye = onDone;
+        if (_useWeb) {
+            Communications.makeWebRequest(URL, { "q" => PROTOCOL + "," + _dataId + ",0,-1,-1", "b" => "1" }, {
+                :method => Communications.HTTP_REQUEST_METHOD_GET,
+                :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+            }, method(:onGoodbye));
+        } else {
+            Communications.transmit(["b"] as Array<Communications.TransmitType>, null, new GoodbyeListener(onDone));
+        }
+        return true;
+    }
+
+    function onGoodbye(code as Number, data as Dictionary or String or PersistedContent.Iterator or Null) as Void {
+        var onDone = _onGoodbye;
+        if (onDone != null) {
+            onDone.invoke();
+        }
+    }
+
     // The nearest missing tiles as x, y, x, y, ...
     private function findMissing(reachX as Double, reachY as Double, level as Number) as Array<Number> {
         var found = [] as Array<Number>;
@@ -282,7 +316,7 @@ class PhoneLink {
         }
         _styleBytes = state.styles;
         _dataId = state.dataId;
-        _useWeb = state.useWeb;
+        _useWeb = canChange() ? state.useWeb : Switches.isOn(Switches.WEB);
         _hasWorked = true;
         _nextProbe = System.getTimer();
         for (var i = 0; i < state.tiles.size(); i++) {
@@ -313,6 +347,10 @@ class PhoneLink {
         onFailure(Communications.UNKNOWN_ERROR);
     }
 
+    private function canChange() as Boolean {
+        return Switches.isOn(Switches.WEB) && Switches.isOn(Switches.MESSAGES);
+    }
+
     private function onFailure(code as Number) as Void {
         System.println("No answer: " + code + (_useWeb || _isProbing ? " web" : " message"));
         if (_useWeb || _isProbing) {
@@ -340,7 +378,7 @@ class PhoneLink {
             pause *= 2;
         }
         if (!_hasWorked || _failures >= FAILURES_TO_CHANGE) {
-            _useWeb = !_useWeb;
+            _useWeb = canChange() ? !_useWeb : _useWeb;
             _hasWorked = false;
             _nextProbe = System.getTimer() + _probePause;
         }
@@ -478,6 +516,23 @@ class PhoneLink {
             :fromRepresentation => StringUtil.REPRESENTATION_STRING_BASE64,
             :toRepresentation => StringUtil.REPRESENTATION_BYTE_ARRAY
         }) as ByteArray;
+    }
+}
+
+class GoodbyeListener extends Communications.ConnectionListener {
+    private var _onDone as Method() as Void;
+
+    function initialize(onDone as Method() as Void) {
+        ConnectionListener.initialize();
+        _onDone = onDone;
+    }
+
+    function onComplete() as Void {
+        _onDone.invoke();
+    }
+
+    function onError() as Void {
+        _onDone.invoke();
     }
 }
 
