@@ -11,7 +11,7 @@ class HelpActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_help)
         val list = findViewById<LinearLayout>(R.id.help_list)
-        val texts = resources.getStringArray(R.array.help_texts)
+        val texts = resources.getTextArray(R.array.help_texts)    // keeps bold text
         for ((i, topic) in resources.getStringArray(R.array.help_topics).withIndex()) {
             val row = layoutInflater.inflate(R.layout.row_help, list, false)
             row.findViewById<TextView>(R.id.help_topic).text = topic
