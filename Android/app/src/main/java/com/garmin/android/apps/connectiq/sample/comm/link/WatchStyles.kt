@@ -2,6 +2,7 @@ package com.garmin.android.apps.connectiq.sample.comm.link
 
 import com.garmin.android.apps.connectiq.sample.comm.map.Tiles
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * How the watch draws the map. The watch app knows only lines, areas, symbols and texts and gets everything
@@ -14,11 +15,12 @@ object WatchStyles {
     /** No class of shapes: the watch puts this symbol at the edge of the screen, where its compass sees north. */
     const val COMPASS_NORTH = 120
 
-    private val tables = PositionSource.values().flatMap { listOf(WatchOptions(it, false), WatchOptions(it, true)) }
-        .associateWith { options -> listOf(false, true).associateWith { StyleTable(it, options).bytes } }
+    // Made when needed, for any options. Several threads ask for them.
+    private val tables = ConcurrentHashMap<Pair<Boolean, WatchOptions>, ByteArray>()
 
     /** The table as the watch reads it. Older watch apps only know widths in pixels, not [inMetres]. */
-    fun bytes(inMetres: Boolean = true, options: WatchOptions = WatchOptions()) = tables.getValue(options).getValue(inMetres)
+    fun bytes(inMetres: Boolean = true, options: WatchOptions = WatchOptions()): ByteArray =
+        tables.getOrPut(inMetres to options) { StyleTable(inMetres, options).bytes }
 }
 
 private const val LINE = 0
