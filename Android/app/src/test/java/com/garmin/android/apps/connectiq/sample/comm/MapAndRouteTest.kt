@@ -13,6 +13,7 @@ import com.garmin.android.apps.connectiq.sample.comm.map.MapFile
 import com.garmin.android.apps.connectiq.sample.comm.map.Tiles
 import com.garmin.android.apps.connectiq.sample.comm.route.Route
 import com.garmin.android.apps.connectiq.sample.comm.route.RouteProgress
+import com.garmin.android.apps.connectiq.sample.comm.view.MapPainter
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -379,5 +380,15 @@ class MapAndRouteTest {
         assertTrue(minutesOff(52.52, 13.405, 1734778800, 1734792840) <= 2)
         assertTrue(minutesOff(-0.18, -78.47, 1710954000, 1710977100) <= 2)
         assertNull(Sunset.of(1718967600000, 69.65, 18.96))
+    }
+
+    @Test
+    fun linesGetThinnerWhenZoomedOut() {
+        val path = 3
+        assertEquals(1f, MapPainter.lineScale(path, 0.3f), 0f)
+        assertEquals(1f, MapPainter.lineScale(path, 2f), 0f)
+        assertEquals(0.5f, MapPainter.lineScale(path, 8f), 0.001f)
+        assertTrue(MapPainter.lineScale(path, 16f) < MapPainter.lineScale(path, 8f))
+        assertTrue(MapPainter.lineScale(Tiles.ROUTE, 16f) > MapPainter.lineScale(path, 16f))
     }
 }
