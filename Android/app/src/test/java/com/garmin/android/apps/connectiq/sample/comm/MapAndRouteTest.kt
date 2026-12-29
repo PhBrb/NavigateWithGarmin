@@ -312,7 +312,7 @@ class MapAndRouteTest {
         assertTrue(log.lastRun()!!.endsWith("after 21 min, screen off, last pulse 45 s before, screen changed 200 s before, " +
             "GPS quality 4 of 4, battery 61 %, memory 310 kB"))
         assertEquals(5, log.text().lines().indexOfFirst { it.startsWith("time,") })
-        assertEquals(4, saved.size)
+        assertEquals(5, saved.size)
         assertEquals(saved.last(), LoadLog({ 0L }, savedRuns = saved).lastRun())
         log.clear()
         assertTrue(saved.isEmpty())

@@ -69,12 +69,10 @@ class SwitchesDelegate extends WatchUi.Menu2InputDelegate {
 
     // A change closes the app. The next start is a new run without the parts.
     function onBack() as Void {
-        WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
         if (_mask != Switches.mask) {
             Application.Storage.setValue(Switches.KEY, _mask);
-            if (!_view.onBackButton()) {
-                System.exit();
-            }
+            _view.exitByButton();
         }
+        WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
     }
 }

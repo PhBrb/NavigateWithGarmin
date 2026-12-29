@@ -125,6 +125,11 @@ class NavigateView extends WatchUi.View {
         return _link.sayGoodbye(method(:exit));
     }
 
+    function exitByButton() as Void {
+        _backButton = true;
+        exit();
+    }
+
     function exit() as Void {
         System.exit();
     }
