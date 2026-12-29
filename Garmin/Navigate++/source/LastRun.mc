@@ -9,10 +9,13 @@ import Toybox.Time;
 module LastRun {
     const KEY = "run";
     const NOTE_MS = 60000;
+    const HISTORY_KEY = "runs";
+    const MAX_HISTORY = 6;
 
     enum { CRASHED, BACK_BUTTON, CLOSED_BY_WATCH }
 
     enum { SCREEN_OFF = 1, COMPASS_ON = 2, FROM_GLANCE = 4 }
+    const SWITCHES_SHIFT = 3;               // the parts that were off follow, see Switches
 
     var _start as Number = 0;
     var _fromGlance as Boolean = false;
@@ -40,20 +43,21 @@ module LastRun {
                 for (var i = 5; i < run.size(); i++) {
                     details += (i > 5 ? "," : "") + run[i];
                 }
+                remember(run as Array<Number>);
                 report = [run[0] + "," + run[1] + "," + (_start - (run[2] as Number)) + "," + run[3] + "," + run[4],
                     details] as Array<String>;
             }
         } catch (e) {
             System.println("Last run: " + e.getErrorMessage());
         }
-        store(CRASHED, 0, 0);
+        store(CRASHED, flags(false, false), 0);
         return report;
     }
 
     // Call every second. Notes now and then that the app is still running.
     function check(screenOff as Boolean, compassOn as Boolean, quality as Number, swipes as Number) as Void {
         var now = System.getTimer();
-        var pulse = Activity.getActivityInfo().currentHeartRate;
+        var pulse = Switches.isOn(Switches.PULSE) ? Activity.getActivityInfo().currentHeartRate : null;
         if (pulse != null && pulse > 0) {
             _pulseTime = now;
         }
@@ -64,8 +68,38 @@ module LastRun {
         _quality = quality;
         if (now - _nextNote >= 0) {
             _nextNote = now + NOTE_MS;
-            store(CRASHED, flags(screenOff, compassOn), swipes);
+            if (Switches.isOn(Switches.SAVING)) {
+                store(CRASHED, flags(screenOff, compassOn), swipes);
+            }
         }
+    }
+
+    // Keeps how, seconds, end and flags of the last runs, to show them on the watch.
+    function remember(run as Array<Number>) as Void {
+        var runs = Application.Storage.getValue(HISTORY_KEY);
+        var all = [run.slice(0, 4)] as Array<Array<Number>>;
+        if (runs instanceof Array) {
+            all.addAll((runs as Array<Array<Number>>).slice(0, MAX_HISTORY - 1));
+        }
+        Application.Storage.setValue(HISTORY_KEY, all as Array<Application.Storage.ValueType>);
+    }
+
+    // Two texts for each run, the newest first: when and how it ended, and what was switched off.
+    function history() as Array<Array<String>> {
+        var texts = [] as Array<Array<String>>;
+        var runs = Application.Storage.getValue(HISTORY_KEY);
+        if (!(runs instanceof Array)) {
+            return texts;
+        }
+        for (var i = 0; i < runs.size(); i++) {
+            var run = runs[i] as Array<Number>;
+            var end = Time.Gregorian.info(new Time.Moment(run[2]), Time.FORMAT_SHORT);
+            var off = Switches.describe(run[3] >> SWITCHES_SHIFT);
+            texts.add([end.day + "." + end.month + ". " + end.hour.format("%02d") + ":" + end.min.format("%02d") + " "
+                + (run[0] == BACK_BUTTON ? "button" : run[0] == CLOSED_BY_WATCH ? "watch" : "crash"),
+                run[1] / 60 + " min, " + (off.length() == 0 ? "all on" : "off: " + off)] as Array<String>);
+        }
+        return texts;
     }
 
     function end(byButton as Boolean, screenOff as Boolean, compassOn as Boolean, swipes as Number) as Void {
@@ -73,7 +107,8 @@ module LastRun {
     }
 
     function flags(screenOff as Boolean, compassOn as Boolean) as Number {
-        return (screenOff ? SCREEN_OFF : 0) | (compassOn ? COMPASS_ON : 0) | (_fromGlance ? FROM_GLANCE : 0);
+        return (screenOff ? SCREEN_OFF : 0) | (compassOn ? COMPASS_ON : 0) | (_fromGlance ? FROM_GLANCE : 0)
+            | (Switches.mask << SWITCHES_SHIFT);
     }
 
     // Seconds since the last pulse or -1, seconds since the screen went on or off, quality of the position,

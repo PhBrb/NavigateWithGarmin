@@ -87,7 +87,10 @@ class PhoneLink {
         _onTile = onTile;
         _notBefore = System.getTimer();
         _nextCheck = _notBefore;
-        Communications.registerForPhoneAppMessages(method(:onPhone) as Communications.PhoneMessageCallback);
+        _useWeb = Switches.isOn(Switches.WEB);
+        if (Switches.isOn(Switches.MESSAGES)) {
+            Communications.registerForPhoneAppMessages(method(:onPhone) as Communications.PhoneMessageCallback);
+        }
     }
 
     function notice() as String? {
@@ -122,7 +125,10 @@ class PhoneLink {
             onFailure(Communications.BLE_CONNECTION_UNAVAILABLE);
             return;
         }
-        if (!_useWeb && _hasWorked && !_isIdle && now - _nextProbe >= 0) {
+        if (!_useWeb && !Switches.isOn(Switches.MESSAGES)) {
+            return;             // both ways are switched off
+        }
+        if (canChange() && !_useWeb && _hasWorked && !_isIdle && now - _nextProbe >= 0) {
             // Without tiles the answer is short, so that a failure does not take long to notice.
             _isProbing = true;
             _waiting = true;
@@ -294,7 +300,7 @@ class PhoneLink {
         }
         _styleBytes = state.styles;
         _dataId = state.dataId;
-        _useWeb = state.useWeb;
+        _useWeb = canChange() ? state.useWeb : Switches.isOn(Switches.WEB);
         _hasWorked = true;
         _nextProbe = System.getTimer();
         for (var i = 0; i < state.tiles.size(); i++) {
@@ -325,6 +331,10 @@ class PhoneLink {
         onFailure(Communications.UNKNOWN_ERROR);
     }
 
+    private function canChange() as Boolean {
+        return Switches.isOn(Switches.WEB) && Switches.isOn(Switches.MESSAGES);
+    }
+
     private function onFailure(code as Number) as Void {
         System.println("No answer: " + code + (_useWeb || _isProbing ? " web" : " message"));
         if (_useWeb || _isProbing) {
@@ -352,7 +362,7 @@ class PhoneLink {
             pause *= 2;
         }
         if (!_hasWorked || _failures >= FAILURES_TO_CHANGE) {
-            _useWeb = !_useWeb;
+            _useWeb = canChange() ? !_useWeb : _useWeb;
             _hasWorked = false;
             _nextProbe = System.getTimer() + _probePause;
         }

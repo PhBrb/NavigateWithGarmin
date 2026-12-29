@@ -10,7 +10,6 @@ import Toybox.WatchUi;
 class NavigateView extends WatchUi.View {
     private const LOAD_AHEAD_METRES = 700.0;
     private const TICK_MS = 250;            // for turning; everything else happens once a second
-    private const TICKS_PER_SECOND = 4;
     private const GOODBYE_MS = 1000;
     private const SAVED_TILES = 40;
     private const SAVED_BYTES = 80000;
@@ -32,6 +31,7 @@ class NavigateView extends WatchUi.View {
     private var _shownInfo as String?;
     private var _isDrawing as Boolean = false;
     private var _ticks as Number = 0;
+    private var _ticksPerSecond as Number = 4;
     private var _redraw as Boolean = true;
 
     private var _x as Double = 0.0d;        // position in tiles
@@ -77,7 +77,7 @@ class NavigateView extends WatchUi.View {
 
     function save() as Void {
         var state = new SavedState();
-        if (_located && _link.saveTo(state)) {
+        if (Switches.isOn(Switches.SAVING) && _located && _link.saveTo(state)) {
             state.lat = 90.0d - _y / Shapes.TILES_PER_DEGREE;
             state.lon = _x / Shapes.TILES_PER_DEGREE - 180.0d;
             state.zoom = _zoom;
@@ -91,7 +91,8 @@ class NavigateView extends WatchUi.View {
     // Returns when that was, in seconds, or 0.
     function restore() as Number {
         var state = new SavedState();
-        if (!state.load()) {
+        _northUp = !Switches.isOn(Switches.TURNING);
+        if (!Switches.isOn(Switches.SAVING) || !state.load()) {
             return 0;
         }
         setPosition(state.lat, state.lon, Position.QUALITY_NOT_AVAILABLE, null, null);
@@ -101,13 +102,15 @@ class NavigateView extends WatchUi.View {
         if (styles != null && state.zoom < styles.metresPerPixel.size()) {
             _zoom = state.zoom;
         }
-        _northUp = state.northUp;
+        _northUp = _northUp || state.northUp;
         return state.time;
     }
 
     function onLayout(dc as Dc) as Void {
         _screen = dc.getWidth();
-        _renderer = new MapRenderer(_cache, _screen);
+        if (Switches.isOn(Switches.PICTURE)) {
+            _renderer = new MapRenderer(_cache, _screen);
+        }
     }
 
     // Call when the back button is pressed, which closes the app.
@@ -214,13 +217,24 @@ class NavigateView extends WatchUi.View {
     function onShow() as Void {
         _link.resume();
         setCompass(compassNorth() != null);
-        _direction.onCompass(Sensor.getInfo().heading);
+        _direction.onCompass(heading());
         _direction.jump();
-        _clock.start(method(:onTick), TICK_MS, true);
+        if (!Switches.isOn(Switches.FAST_TIMER)) {
+            _ticksPerSecond = 1;
+        }
+        _clock.start(method(:onTick), _ticksPerSecond == 1 ? 1000 : TICK_MS, true);
     }
 
     function onHide() as Void {
         stop();
+    }
+
+    private function heading() as Float? {
+        return Switches.isOn(Switches.COMPASS) ? Sensor.getInfo().heading : null;
+    }
+
+    function openSwitches() as Void {
+        WatchUi.pushView(Switches.menu(), new SwitchesDelegate(self), WatchUi.SLIDE_IMMEDIATE);
     }
 
     function onSensor(info as Sensor.Info) as Void {
@@ -259,7 +273,7 @@ class NavigateView extends WatchUi.View {
     }
 
     function toggleNorthUp() as Void {
-        _northUp = !_northUp;
+        _northUp = !_northUp || !Switches.isOn(Switches.TURNING);
         WatchUi.requestUpdate();
     }
 
@@ -312,7 +326,7 @@ class NavigateView extends WatchUi.View {
             _direction.onPositionLost();
         }
         setCompass(!_isScreenOff && compassNorth() != null);
-        _direction.onCompass(Sensor.getInfo().heading);
+        _direction.onCompass(heading());
         if (_isScreenOff) {
             _direction.jump();
         } else if (_direction.tick()) {
@@ -325,9 +339,11 @@ class NavigateView extends WatchUi.View {
             }
             // Going off, this leaves a black screen, because the watch shows its last picture for a
             // moment when it lights up again.
-            WatchUi.requestUpdate();
+            if (!_isScreenOff || Switches.isOn(Switches.BLACK_SCREEN)) {
+                WatchUi.requestUpdate();
+            }
         }
-        _ticks = (_ticks + 1) % TICKS_PER_SECOND;
+        _ticks = (_ticks + 1) % _ticksPerSecond;
         if (_ticks == 0) {
             onClock();
         } else {
@@ -580,6 +596,14 @@ class NavigateDelegate extends WatchUi.InputDelegate {
             return _view.closeInfo();
         }
         return false;
+    }
+
+    // For looking for errors, so it takes a swipe to the info page and a long touch there.
+    function onHold(event as ClickEvent) as Boolean {
+        if (_view.isInfoOpen()) {
+            _view.openSwitches();
+        }
+        return true;
     }
 
     function onKey(event as KeyEvent) as Boolean {
