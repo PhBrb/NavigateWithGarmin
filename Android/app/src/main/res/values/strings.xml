@@ -36,7 +36,7 @@
         <item>Close</item>
         <item>Move the map</item>
         <item>Arrow in the middle</item>
-        <item>Red dot at the edge</item>
+        <item>Red triangle at the edge</item>
         <item>Light blue ring at the edge</item>
         <item>Pink line</item>
         <item>Bar at the bottom</item>
@@ -52,8 +52,8 @@
         <item>Press the lower button while you see the map. The watch remembers the last place, the zoom and the map around you.</item>
         <item>This is not possible. Your position is always in the middle. To look at other places, use \"Show map on this phone\".</item>
         <item>This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points, or stays as it was if the compass gives nothing new. Green means that the position is current. Grey means that it is old or missing.</item>
-        <item>North on the map.</item>
-        <item>North according to the compass of the watch. It is only there if you switch it on under \"Debug\" in this app. If the dot is inside the ring, both agree.</item>
+        <item>It points north on the map.</item>
+        <item>North according to the compass of the watch. It is only there if you switch it on under \"Debug\" in this app. If the triangle is inside the ring, both agree.</item>
         <item>Your planned route. The legend of the map on this phone explains the other lines and symbols.</item>
         <item>The scale: 50, 100, 200 or 500 m, depending on the zoom. The two larger ones leave out details such as buildings.</item>
         <item>There is no current position. Outdoors it can take a few minutes. The map shows the last known place.</item>
@@ -165,7 +165,7 @@
     <string name="source_no_permission">Without the precise location the watch can only use its own GPS.</string>
 
     <string name="compass_north">Show compass north on the watch</string>
-    <string name="compass_north_info">Puts a light blue ring at the edge of the watch screen, where the compass of the watch sees north. The red dot is the north of the map, which turns by GPS while you walk. When both agree, the dot is inside the ring. The watch may close the app at random while this is on.</string>
+    <string name="compass_north_info">Puts a light blue ring at the edge of the watch screen, where the compass of the watch sees north. The red triangle is the north of the map, which turns by GPS while you walk. When both agree, the triangle is inside the ring. The watch may close the app at random while this is on.</string>
 
     <string name="open_map">Show map on this phone</string>
     <string name="map_title">Map</string>
