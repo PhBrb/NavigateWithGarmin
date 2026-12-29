@@ -1,5 +1,6 @@
 package com.garmin.android.apps.connectiq.sample.comm
 
+import com.garmin.android.apps.connectiq.sample.comm.link.HintPicture
 import com.garmin.android.apps.connectiq.sample.comm.link.Protocol
 import com.garmin.android.apps.connectiq.sample.comm.link.TurnGuide
 import com.garmin.android.apps.connectiq.sample.comm.link.WatchOptions
@@ -69,6 +70,13 @@ class TurnsTest {
         assertEquals(90.0, find(mapOf(*crossing), beside).turns.single().angle.toDouble(), 5.0)
     }
 
+    /** The route goes straight on where the map only has a path with a corner. */
+    @Test
+    fun saysNothingThatContradictsTheRoute() {
+        val map = mapOf(3 to listOf(0 to 0, 1000 to 0, 1000 to 25, 2000 to 25), 3 to listOf(1000 to 0, 1000 to -400))
+        assertEquals(0, find(map, route(0 to 12, 2000 to 12)).turns.size)
+    }
+
     @Test
     fun knowsWhereTheMapHasNoPath() {
         val result = find(mapOf(*crossing), route(0 to 0, 1000 to 0, 1000 to 400, 2000 to 1400))
@@ -86,10 +94,47 @@ class TurnsTest {
         assertEquals(listOf(1000.0, 1400.0, 1800.0), turns.map { Math.round(it.along / 50) * 50.0 })
     }
 
+    @Test
+    fun joinsCloseTurns() {
+        // A road that is crossed 30 m beside, left and then right, and another turn far behind.
+        fun map(shift: Int) = mapOf(
+            3 to listOf(0 to 0, 1000 to 0), 2 to listOf(1000 to -500, 1000 to 500), 3 to listOf(1000 to -shift, 2000 to -shift),
+            3 to listOf(1200 to -shift, 1200 to 500)
+        )
+        fun route(shift: Int) = route(0 to 0, 1000 to 0, 1000 to -shift, 1200 to -shift, 1200 to 300)
+        val hints = find(map(30), route(30)).hints
+        assertEquals(listOf(listOf(true, false), listOf(false)), hints.map { it.areLeft })
+        assertEquals(1000.0, hints[0].along, 10.0)
+        assertEquals(1030.0, hints[0].end, 10.0)
+        assertEquals(80.0, hints[0].line.zipWithNext().sumOf { (a, b) -> Math.hypot(a.x - b.x, a.y - b.y) }, 5.0)
+        assertEquals(2, hints[0].sides.size)
+        assertEquals(listOf(true, false), find(map(12), route(12)).hints[0].areLeft)
+        assertEquals(3, find(map(80), route(80)).hints.size)
+    }
+
+    @Test
+    fun drawsHints() {
+        fun picture(vararg line: Pair<Int, Int>) =
+            HintPicture(Turns.Hint(0.0, 0.0, listOf(false), line.map { Turns.Point(it.first.toDouble(), it.second.toDouble()) }, emptyList())).line
+        fun length(a: Turns.Point, b: Turns.Point) = Math.hypot(a.x - b.x, a.y - b.y)
+        val step = picture(0 to 25, 0 to 0, -30 to 0, -30 to -25)
+        assertTrue(step.all { Math.hypot(it.x, it.y) <= 115.1 })
+        assertEquals(-30.0 / 25, (step[2].x - step[1].x) / (step[0].y - step[1].y), 0.1)
+        assertEquals(step[2].x, step.last().x, 0.1)
+        // There is room for the arrow, also with a small bend at the end or where one turns around.
+        val bent = picture(0 to 25, 0 to 0, 20 to 0, 25 to 3)
+        assertEquals(50.0, length(bent[bent.size - 2], bent.last()), 1.0)
+        val back = picture(0 to 25, 0 to 0, 0 to 25)
+        assertTrue(length(back.first(), back.last()) > 60)
+        assertTrue(back.last().x > back.first().x)          // on the right, unless the route is a little to the left
+        val left = picture(0 to 25, 0 to 0, -2 to 25)
+        assertTrue(left.last().x < left.first().x && length(left.first(), left.last()) > 60)
+    }
+
     /** What the watch app does, see Turns.mc. */
     private fun decode(bytes: ByteArray): Pair<List<Triple<Int, Int, Int>>, List<List<Int>>> {
         val data = ByteBuffer.wrap(bytes)
-        assertEquals(1, data.get().toInt())
+        assertEquals(3, data.get().toInt())
         val count = data.short.toInt()
         val points = mutableListOf(Triple(data.int, data.int, 0))
         while (points.size < count) {
@@ -97,30 +142,32 @@ class TurnsTest {
             points += Triple(x + data.short, y + data.short, along + (data.short.toInt() and 0xffff))
         }
         val turns = mutableListOf<List<Int>>()
-        while (data.hasRemaining()) turns += listOf(data.int) + List(5) { data.get().toInt() }
+        while (data.hasRemaining()) {
+            val head = listOf(data.int, data.short.toInt()) + List(4) { data.get().toInt() }
+            turns += head + List(2 * head[4] + 4 * head[5]) { data.get().toInt() }
+        }
         return points to turns
     }
 
     @Test
     fun describesTheRouteForTheWatch() {
         val far = Route(null, listOf(listOf(place(0, 0), place(1000, 0), place(1000, 20_000)), listOf(place(9000, 20_000), place(9500, 20_000))))
-        val turn = Turns.Turn(1000.0, place(1000, 0), 4, listOf(-20, 90), 0)
+        val line = listOf(Turns.Point(0.0, 25.0), Turns.Point(0.0, 0.0), Turns.Point(25.0, 0.0))
+        val turn = Turns.Hint(1000.0, 1030.5, listOf(true, false, true), line, listOf(Turns.Side(line[1], Turns.Point(-20.0, 0.0))))
         val (points, turns) = decode(TurnGuide.encode(far, listOf(turn)))
         assertEquals(215_000.0, points.last().third.toDouble(), 1.0)
         val end = Tiles.project(9500 / 111320.0, 20_000 / 111320.0)
         assertEquals(end.x * 2048, points.last().first.toDouble(), 1.0)
         assertEquals(end.y * 2048, points.last().second.toDouble(), 1.0)
         assertTrue(points.zipWithNext().any { (a, b) -> a.third == b.third && a.second != b.second }) // the gap
-        assertEquals(listOf(10_000, 2, 0, -10, 45, -128), turns.single())
+        assertEquals(listOf(10_000, 305, 3, 5, 4, 1), turns.single().take(6))
         assertEquals(0, TurnGuide.encode(far, emptyList()).size)
-        // The route stays a little to the left of the other path.
-        assertEquals(1, decode(TurnGuide.encode(far, listOf(Turns.Turn(0.0, place(0, 0), 4, listOf(30), 0)))).second.single()[2])
     }
 
     @Test
     fun keepsLongRoutesSmall() {
         val wild = Route(null, listOf(List(20_000) { place(it * 10, if (it % 2 == 0) 0 else 40) }))
-        val (points, _) = decode(TurnGuide.encode(wild, listOf(Turns.Turn(0.0, place(0, 0), 90, listOf(0), 0))))
+        val (points, _) = decode(TurnGuide.encode(wild, listOf(Turns.Hint(0.0, 0.0, listOf(false), listOf(Turns.Point(0.0, 0.0), Turns.Point(0.0, 9.0)), emptyList()))))
         assertTrue(points.size <= 1000)
         assertEquals(wild.lengthMetres * 10, points.last().third.toDouble(), 10.0)
     }
@@ -149,7 +196,7 @@ class TurnsTest {
             bytes += Base64.getDecoder().decode(message[4] as String)
         } while (bytes.size < total)
         assertTrue(total > 3000)
-        assertEquals(guide.result!!.turns.size, decode(bytes).second.size)
+        assertEquals(guide.result!!.hints.size, decode(bytes).second.size)
         assertEquals(0, guide.message(99, zigzag, 1, 0, false, encode)[2])
         // Other maps may have other paths.
         assertEquals(-1, guide.message(99, zigzag, 2, 0, true, encode)[2])

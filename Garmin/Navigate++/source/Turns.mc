@@ -19,10 +19,18 @@ class Turns {
     private const RETRY_MS = 5000;
 
     private const STEPS = 2048.0d;          // parts of a tile that the points are counted in
+    private const VERSION = 3;
     private const HEADER = 11;              // bytes before the steps from point to point
     private const POINT = 6;                // bytes for each of them
-    private const TURN = 9;
-    private const NO_ANGLE = -128;
+    private const HINT = 10;                // bytes of a hint before its points
+
+    // The picture of a hint, in pixels.
+    private const SMALL = 34;
+    private const LARGE = 40;               // for several turns
+    private const HEAD = 13;
+    private const BOTTOM = 79;              // percent of the height
+    private const SIZE = 115.0;             // of the points, see HintPicture.kt
+    private const MAX_PARTS = 8;            // of a vibration, the watch allows no more
 
     // In metres.
     private const SHOW = 200;
@@ -50,11 +58,12 @@ class Turns {
     private var _y as Array<Number> = [] as Array<Number>;
     private var _along as Array<Number> = [] as Array<Number>;
 
-    // The turns: decimetres from the start, whether to the left, and the angles in degrees, first where the route
-    // goes on and then the other paths.
-    private var _turnAlong as Array<Number> = [] as Array<Number>;
-    private var _isLeft as Array<Boolean> = [] as Array<Boolean>;
-    private var _angles as Array<Array<Number> > = [] as Array<Array<Number> >;
+    // The hints, each for one turn or several close ones: where they begin and end in decimetres from the start, and
+    // where their bytes are. Those stay as they came, because arrays would need much more memory.
+    private var _from as Array<Number> = [] as Array<Number>;
+    private var _to as Array<Number> = [] as Array<Number>;
+    private var _offsets as Array<Number> = [] as Array<Number>;
+    private var _data as ByteArray = []b;
 
     // The walk. All in metres.
     private var _place as Float?;           // from the start of the route, null while unknown
@@ -67,7 +76,7 @@ class Turns {
     private var _hasLast as Boolean = false;
     private var _nextSearch as Number = 0;
     private var _checkAt as Number = 0;
-    private var _next as Number = 0;        // turn
+    private var _next as Number = 0;        // hint
     private var _alerted as Number = -1;
 
     function initialize() {
@@ -129,9 +138,10 @@ class Turns {
         _x = [] as Array<Number>;
         _y = [] as Array<Number>;
         _along = [] as Array<Number>;
-        _turnAlong = [] as Array<Number>;
-        _isLeft = [] as Array<Boolean>;
-        _angles = [] as Array<Array<Number> >;
+        _from = [] as Array<Number>;
+        _to = [] as Array<Number>;
+        _offsets = [] as Array<Number>;
+        _data = []b;
         _place = null;
         _segment = 0;
         _hasLast = false;
@@ -144,8 +154,8 @@ class Turns {
 
     private function read() as Void {
         var bytes = _bytes;
-        if (bytes.size() < HEADER || bytes[0] != 1) {
-            return;                         // there are no turns, or a newer phone app describes them in another way
+        if (bytes.size() < HEADER || bytes[0] != VERSION) {
+            return;                         // there are no turns, or another phone app describes them in another way
         }
         var count = short(bytes, 1) & 0xFFFF;
         var x = (short(bytes, 3) << 16) | (short(bytes, 5) & 0xFFFF);
@@ -163,16 +173,13 @@ class Turns {
             ys.add(y);
             alongs.add(along);
         }
-        for (var i = end; i + TURN <= bytes.size(); i += TURN) {
-            _turnAlong.add((short(bytes, i) << 16) | (short(bytes, i + 2) & 0xFFFF));
-            _isLeft.add(bytes[i + 5] == 1);
-            var angles = [signed(bytes[i + 4]) * 2] as Array<Number>;
-            for (var j = i + 6; j < i + TURN; j++) {
-                if (signed(bytes[j]) != NO_ANGLE) {
-                    angles.add(signed(bytes[j]) * 2);
-                }
-            }
-            _angles.add(angles);
+        _data = bytes.slice(end, null);
+        for (var i = 0; i + HINT <= _data.size();) {
+            var from = (short(_data, i) << 16) | (short(_data, i + 2) & 0xFFFF);
+            _from.add(from);
+            _to.add(from + (short(_data, i + 4) & 0xFFFF));
+            _offsets.add(i);
+            i += HINT + 2 * _data[i + 8] + 4 * _data[i + 9];
         }
         _x = xs;
         _y = ys;
@@ -222,6 +229,10 @@ class Turns {
             for (var i = 0; i < (fields[1] as Number); i++) {
                 _bytes.addAll(Application.Storage.getValue(KEY + i) as ByteArray);
             }
+            if (_bytes.size() == 0 || _bytes[0] != VERSION) {
+                clear();                    // from an older app, the phone has better ones
+                return;
+            }
             read();
             _bytes = []b;
             _dataId = dataId;
@@ -259,7 +270,7 @@ class Turns {
     // Call every second. The position is in tiles, which are tileWidth metres wide.
     function follow(x as Double, y as Double, tileWidth as Float, isGood as Boolean, isScreenOff as Boolean) as Void {
         var now = System.getTimer();
-        if (_turnAlong.size() == 0 || (isScreenOff && now - _checkAt < 0)) {
+        if (_from.size() == 0 || (isScreenOff && now - _checkAt < 0)) {
             return;
         }
         var east = ((x - _lastX) * tileWidth).toFloat();
@@ -296,7 +307,7 @@ class Turns {
         _checkAt = now + (pause > SEARCH_MS ? SEARCH_MS : pause);
         if (left <= ALERT && isGood && _alerted != _next) {
             _alerted = _next;
-            alert(_isLeft[_next]);
+            alert(_data[_offsets[_next] + 6], _data[_offsets[_next] + 7]);
             savePlace();
         }
     }
@@ -381,32 +392,32 @@ class Turns {
     }
 
     private function findNext(place as Float) as Void {
-        var next = _next < _turnAlong.size() ? _next : _turnAlong.size();
+        var next = _next < _from.size() ? _next : _from.size();
         while (next > 0 && !isPassed(next - 1, place)) {
             next--;
         }
-        while (next < _turnAlong.size() && isPassed(next, place)) {
+        while (next < _from.size() && isPassed(next, place)) {
             next++;
         }
         _next = next;
     }
 
-    private function isPassed(turn as Number, place as Float) as Boolean {
+    private function isPassed(hint as Number, place as Float) as Boolean {
         var margin = PASSED.toFloat();
-        if (turn + 1 < _turnAlong.size()) {
-            var gap = (_turnAlong[turn + 1] - _turnAlong[turn]) / 30.0;
+        if (hint + 1 < _from.size()) {
+            var gap = (_from[hint + 1] - _to[hint]) / 30.0;
             margin = gap < margin ? gap : margin;
         }
-        return place > _turnAlong[turn] / 10.0 + margin;
+        return place > _to[hint] / 10.0 + margin;
     }
 
     // Metres to the next turn, or null if there is none or the person does not follow the route.
     private function distance() as Number? {
         var place = _place;
-        if (place == null || !_hasLast || _away > OFF_ROUTE || _isBackwards || _next >= _turnAlong.size()) {
+        if (place == null || !_hasLast || _away > OFF_ROUTE || _isBackwards || _next >= _from.size()) {
             return null;
         }
-        var left = (_turnAlong[_next] / 10.0 - place).toNumber();
+        var left = (_from[_next] / 10.0 - place).toNumber();
         return left < 0 ? 0 : left;
     }
 
@@ -416,12 +427,39 @@ class Turns {
         return left != null && left < SHOW;
     }
 
-    // One long vibration for left, two short ones for right.
-    private function alert(isLeft as Boolean) as Void {
-        System.println("Turn " + _next + (isLeft ? " left" : " right"));
-        Attention.vibrate(isLeft ? [new Attention.VibeProfile(100, 800)] as Array<Attention.VibeProfile>
-            : [new Attention.VibeProfile(100, 200), new Attention.VibeProfile(0, 200), new Attention.VibeProfile(100, 200)]
-                as Array<Attention.VibeProfile>);
+    // The turns in their order: one long vibration for left, two short ones for right. mask has a bit for each left one.
+    private function alert(count as Number, mask as Number) as Void {
+        var parts = [] as Array<Attention.VibeProfile>;
+        var names = "";
+        for (var i = 0; i < count; i++) {
+            var isLeft = (mask >> i) & 1 == 1;
+            var next = [] as Array<Attention.VibeProfile>;
+            if (i > 0) {
+                next.add(new Attention.VibeProfile(0, 700));
+            }
+            next.add(new Attention.VibeProfile(100, isLeft ? 800 : 200));
+            if (!isLeft) {
+                next.add(new Attention.VibeProfile(0, 200));
+                next.add(new Attention.VibeProfile(100, 200));
+            }
+            if (parts.size() + next.size() > MAX_PARTS) {
+                break;
+            }
+            parts.addAll(next);
+            names += isLeft ? " left" : " right";
+        }
+        System.println("Hint " + _next + names);
+        Attention.vibrate(parts);
+    }
+
+    // The direction of the way to the first turn of a hint, in radians from north.
+    private function arrival(offset as Number) as Float {
+        var first = offset + HINT;
+        // The first other path begins at that turn.
+        var turn = _data[offset + 9] > 0 ? first + 2 * _data[offset + 8] : first + 2;
+        var east = signed(_data[turn]) - signed(_data[first]);
+        var south = signed(_data[turn + 1]) - signed(_data[first + 1]);
+        return east == 0 && south == 0 ? 0.0 : Math.atan2(east, -south).toFloat();
     }
 
     // What the hint says, or null without one.
@@ -439,53 +477,66 @@ class Turns {
         return text == null ? null : _next + " " + text;
     }
 
-    // The junction as one arrives there from below, with the way of the route and the other paths, and the distance.
-    // This is below the position, where the map shows what lies behind.
-    function draw(dc as Dc) as Void {
+    // The shape of the route at the turns with the other paths there, and the distance. North is up like on the map, or
+    // while the map turns, one arrives from below. This is below the position, where the map shows what lies behind.
+    function draw(dc as Dc, northUp as Boolean) as Void {
         var text = text();
         if (text == null) {
             return;
         }
+        var offset = _offsets[_next];
+        var radius = _data[offset + 6] > 1 ? LARGE : SMALL;
         var width = dc.getWidth();
         var font = Graphics.FONT_TINY;
-        var y = width * 72 / 100;
+        var y = BOTTOM * dc.getHeight() / 100 - radius;
         var textWidth = dc.getTextWidthInPixels(text, font);
-        var left = (width - textWidth - 2 * RADIUS - 14) / 2;
+        var left = (width - textWidth - 2 * radius - 14) / 2;
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(left - 12, y - RADIUS - 4, textWidth + 2 * RADIUS + 38, 2 * RADIUS + 8, 14);
+        dc.fillRoundedRectangle(left - 12, y - radius - 4, textWidth + 2 * radius + 38, 2 * radius + 8, 14);
         dc.setPenWidth(1);
         dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawRoundedRectangle(left - 12, y - RADIUS - 4, textWidth + 2 * RADIUS + 38, 2 * RADIUS + 8, 14);
-        var x = left + RADIUS;
-        var angles = _angles[_next];
-        // A way that goes back down needs more length to stand apart from the one that comes up.
-        var lift = angles[0].abs() > 115 ? 14 : 0;
-        var top = y - lift;
+        dc.drawRoundedRectangle(left - 12, y - radius - 4, textWidth + 2 * radius + 38, 2 * radius + 8, 14);
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(left + 2 * radius + 14, y, font, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+
+        var count = _data[offset + 8];
+        var angle = northUp ? 0.0 : -arrival(offset);
+        var points = [] as Array<Point2D>;
+        var cos = Math.cos(angle) * radius / SIZE;
+        var sin = Math.sin(angle) * radius / SIZE;
+        var end = offset + HINT + 2 * count + 4 * _data[offset + 9];
+        for (var i = offset + HINT; i < end; i += 2) {
+            var east = signed(_data[i]);
+            var south = signed(_data[i + 1]);
+            points.add([left + radius + east * cos - south * sin, y + east * sin + south * cos] as Point2D);
+        }
         dc.setPenWidth(5);
         dc.setColor(0x787878, Graphics.COLOR_TRANSPARENT);
-        for (var i = 1; i < angles.size(); i++) {
-            var end = pointAt(x, top, angles[i], RADIUS - 2 - lift);
-            dc.drawLine(x, top, end[0], end[1]);
+        for (var i = count; i + 1 < points.size(); i += 2) {
+            dc.drawLine(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1]);
         }
+        // The last part of the route is the arrow.
+        var tip = points[count - 1];
+        var before = points[count - 2];
+        var dx = tip[0] - before[0];
+        var dy = tip[1] - before[1];
+        var length = Math.sqrt(dx * dx + dy * dy);
+        if (length < 1) {
+            length = 1.0;
+        }
+        dx = dx * HEAD / length;
+        dy = dy * HEAD / length;
+        var base = [tip[0] - dx, tip[1] - dy] as Point2D;
+        points[count - 1] = base;
         dc.setColor(0xFF00AA, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(6);
-        var base = pointAt(x, top, angles[0], RADIUS - 12 + lift);
-        dc.drawLine(x, y + RADIUS - 2, x, top);
-        dc.fillCircle(x, top, 3);
-        dc.drawLine(x, top, base[0], base[1]);
-        var a = pointAt(base[0], base[1], angles[0] - 90, 8);
-        var b = pointAt(base[0], base[1], angles[0] + 90, 8);
-        dc.fillPolygon([pointAt(x, top, angles[0], RADIUS + 2 + lift), a, b] as Array<Point2D>);
+        for (var i = 0; i + 1 < count; i++) {
+            dc.drawLine(points[i][0], points[i][1], points[i + 1][0], points[i + 1][1]);
+            if (i > 0) {
+                dc.fillCircle(points[i][0], points[i][1], 3);
+            }
+        }
+        dc.fillPolygon([tip, [base[0] - dy * 0.6, base[1] + dx * 0.6], [base[0] + dy * 0.6, base[1] - dx * 0.6]] as Array<Point2D>);
         dc.setPenWidth(1);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(left + 2 * RADIUS + 14, y, font, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
-    }
-
-    private const RADIUS = 28;
-
-    // A point in a direction, in degrees to the right of up.
-    private function pointAt(x as Numeric, y as Numeric, degrees as Number, length as Number) as Point2D {
-        var angle = Math.toRadians(degrees);
-        return [x + length * Math.sin(angle), y - length * Math.cos(angle)] as Point2D;
     }
 }

@@ -123,23 +123,29 @@ next part until it has total bytes. total is -1 while the phone is still looking
 
 | Bytes | Meaning |
 |---|---|
-| 1 | version, 1 |
+| 1 | version, 3 |
 | 2 | number of points n of the simplified route |
 | 8 | x and y of the first point (4 each), in 1/2048 of a tile |
 | 6 (n - 1) | for each further point the steps in x and y (2 each, signed), and the distance along the route in decimetres (2). 0 is a gap in the route |
-| 9 per turn | see below |
+| the rest | the hints, see below |
+
+A hint is one turn, or several that are up to 50 m apart:
 
 | Bytes | Meaning |
 |---|---|
-| 4 | decimetres from the start of the route |
-| 1 | where the route goes on: signed, in steps of 2 degrees to the right of the direction in which one arrives |
-| 1 | 1 for left, 0 for right. Where the route goes nearly straight on, this is the side on which it leaves the other path |
-| 3 | up to three other paths, angles like above, -128 for none |
+| 4 | decimetres from the start of the route to the first turn |
+| 2 | decimetres from there to the last turn |
+| 1 | number of turns |
+| 1 | a bit for each turn, the lowest for the first: 1 for left, 0 for right. Where the route goes nearly straight on, this is the side on which it leaves the other path |
+| 1 | number of points p of the route in the picture |
+| 1 | number of other paths s in the picture |
+| 2 p | x and y of the points (1 each, signed), to the east and south. All are in a circle with the radius 115 around 0. The last one is the tip of the arrow |
+| 4 s | the start and the end of each other path, in the same way |
 
 The watch stores the bytes. It finds its place on the line by itself, so it announces turns without the phone, and
 after it was closed. The phone finds the turns in `Turns.kt`: it follows the route on the paths of the map, connected as for
 the way back, and takes the places where another path leaves them. A turn of less than 35 degrees only counts if
-another path goes in nearly the same direction.
+another path goes in nearly the same direction. A turn that the line of the route itself does not make is left out.
 
 ### The way back to the route
 

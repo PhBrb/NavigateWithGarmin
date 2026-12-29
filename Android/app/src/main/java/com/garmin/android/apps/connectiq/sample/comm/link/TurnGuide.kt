@@ -49,7 +49,7 @@ class TurnGuide(
             } catch (e: RuntimeException) { // a damaged map must not end the app
                 null
             }
-            if (onFound(search, found, if (found == null) NOTHING else encode(route, found.turns))) onChange()
+            if (onFound(search, found, if (found == null) NOTHING else encode(route, found.hints))) onChange()
         }
     }
 
@@ -78,23 +78,22 @@ class TurnGuide(
 
     companion object {
         private val NOTHING = ByteArray(0)
-        private const val VERSION = 1
+        private const val VERSION = 3
         private const val MESSAGE_BYTES = 3000
         private const val MAX_POINTS = 1000
-        private const val MAX_TURNS = 500
+        private const val MAX_HINTS = 500
 
         /** The points are counted in these parts of a tile. */
         private const val STEPS = 2048
         private const val MAX_STEP = 30_000         // a signed number of two bytes
         private const val MAX_DECIMETRES = 60_000   // an unsigned one
-        private const val STRAIGHT = 35             // degrees
         private const val METRES_PER_DEGREE = 111320.0
 
         private class Point(val x: Int, val y: Int, val along: Int)
 
-        /** The line of the route and its turns as docs/FORMATS.md describes them. Without turns there is nothing to send. */
-        fun encode(route: Route, turns: List<Turns.Turn>): ByteArray {
-            if (turns.isEmpty()) return NOTHING
+        /** The line of the route and its hints as docs/FORMATS.md describes them. Without turns there is nothing to send. */
+        fun encode(route: Route, hints: List<Turns.Hint>): ByteArray {
+            if (hints.isEmpty()) return NOTHING
             var tolerance = 4.0
             var points = pointsOf(route, tolerance)
             while (points.size > MAX_POINTS && tolerance < 1000) {
@@ -114,21 +113,20 @@ class TurnGuide(
                 write(b.y - a.y, 2)
                 write(b.along - a.along, 2)
             }
-            for (turn in turns.take(MAX_TURNS)) {
-                write((turn.along * 10).roundToInt(), 4)
-                write(turn.angle / 2, 1)
-                write(if (isLeft(turn)) 1 else 0, 1)
-                for (i in 0 until 3) write(turn.others.getOrNull(i)?.div(2) ?: NO_ANGLE, 1)
+            for (hint in hints.take(MAX_HINTS)) {
+                val picture = HintPicture(hint)
+                write((hint.along * 10).roundToInt(), 4)
+                write(((hint.end - hint.along) * 10).roundToInt(), 2)
+                write(hint.areLeft.size, 1)
+                write(hint.areLeft.foldIndexed(0) { i, all, isLeft -> if (isLeft && i < 8) all or (1 shl i) else all }, 1)
+                write(picture.line.size, 1)
+                write(picture.sides.size, 1)
+                for ((x, y) in picture.line + picture.sides.flatMap { listOf(it.start, it.end) }) {
+                    write(x.roundToInt().coerceIn(-127, 127), 1)
+                    write(y.roundToInt().coerceIn(-127, 127), 1)
+                }
             }
             return out.toByteArray()
-        }
-
-        private const val NO_ANGLE = -128
-
-        /** Where the route goes nearly straight on, the side counts on which it leaves the other path. */
-        private fun isLeft(turn: Turns.Turn): Boolean {
-            val other = turn.others.minByOrNull { abs(it - turn.angle) }
-            return if (abs(turn.angle) >= STRAIGHT || other == null) turn.angle < 0 else turn.angle < other
         }
 
         private fun pointsOf(route: Route, tolerance: Double): List<Point> {

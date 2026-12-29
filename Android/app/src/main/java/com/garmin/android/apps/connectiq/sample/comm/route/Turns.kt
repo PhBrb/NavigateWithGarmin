@@ -8,6 +8,7 @@ import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /**
  * Finds the places on a planned route where one has to choose between paths.
@@ -32,7 +33,20 @@ class Turns(
     class Turn(val along: Double, val place: Route.LatLon, val angle: Int, val others: List<Int>, val heading: Int)
 
     /** [followed] is the part of the route, from 0 to 1, for which the map has paths. */
-    class Result(val turns: List<Turn>, val followed: Double)
+    class Result(val turns: List<Turn>, val hints: List<Hint>, val followed: Double)
+
+    /** A place in metres to the east and south. */
+    data class Point(val x: Double, val y: Double)
+
+    /** Another path, from the route to its [end]. */
+    class Side(val start: Point, val end: Point)
+
+    /**
+     * What is announced at once: one turn, or several that follow each other closely. [along] is the first of them and
+     * [end] the last, [areLeft] tells for each whether it is to the left, and [line] is the route from before the first to
+     * behind the last.
+     */
+    class Hint(val along: Double, val end: Double, val areLeft: List<Boolean>, val line: List<Point>, val sides: List<Side>)
 
     private var deadline = 0L
 
@@ -48,11 +62,14 @@ class Turns(
             val candidates = lines.map { line -> line.x.indices.map { candidatesAt(network, line.x[it], line.y[it]) } }
             network.link()
             val turns = lines.zip(candidates).flatMap { (line, places) ->
-                follow(network, line, places).flatMap { path -> turnsOf(network, path) }
+                follow(network, line, places).map { path -> path to turnsOf(network, path).filter { fits(line, it) } }
             }
             val count = candidates.sumOf { it.size }
             val missing = candidates.sumOf { places -> places.count { it.isEmpty() } }
-            Result(turns.map { Turn(it.along, scale.latLon(it.x, it.y), it.angle, it.others, it.heading) }, 1.0 - missing.toDouble() / count)
+            Result(
+                turns.flatMap { it.second }.map { Turn(it.along, scale.latLon(it.x, it.y), it.angle, it.others, it.heading) },
+                turns.flatMap { (path, found) -> hintsOf(network, path, found) }, 1.0 - missing.toDouble() / count
+            )
         } catch (e: WayBack.LimitReached) {
             null
         }
@@ -291,7 +308,13 @@ class Turns(
         return path
     }
 
-    private class Found(val along: Double, val x: Double, val y: Double, val angle: Int, val others: List<Int>, val heading: Int)
+    /** [index]: in the path. [exits]: the ends of the other paths, of all places that belong to this turn. */
+    private class Found(
+        val index: Int, val along: Double, val x: Double, val y: Double, val angle: Int, val others: List<Int>, val heading: Int,
+        val exits: List<Side>
+    ) {
+        fun with(more: List<Side>) = Found(index, along, x, y, angle, others, heading, exits + more)
+    }
 
     private fun turnsOf(network: WayBack.Network, path: Path): List<Found> {
         val turns = ArrayList<Found>()
@@ -316,24 +339,89 @@ class Turns(
                     abs(between(direction(exit.x - x[node], exit.y - y[node]), direction(it.x - x[node], it.y - y[node]))) < SIMILAR &&
                         distanceTo(network, path, near, it) > BESIDE
                 }
-            }.map { between(coming, direction(it.x - x[node], it.y - y[node])) to it.isMinor }
+            }
+            val directions = exits.map { between(coming, direction(it.x - x[node], it.y - y[node])) to it.isMinor }
             // On a real turn, going on along any other way would be wrong. Straight on, only a path that goes
             // nearly the same way can be mistaken for the right one.
-            val matters = if (abs(angle) >= TURN) exits.isNotEmpty() else exits.any { (other, isMinor) ->
+            val matters = if (abs(angle) >= TURN) exits.isNotEmpty() else directions.any { (other, isMinor) ->
                 !isMinor && abs(between(angle, other)) < SIMILAR && abs(other) <= AHEAD
             }
             if (!matters) continue
             val others = ArrayList<Int>()
-            for ((other, _) in exits.sortedBy { it.second }) {
-                if (others.none { abs(between(it.toDouble(), other)) < 20 }) others += other.toInt()
+            val sides = ArrayList<Side>()
+            for (k in exits.indices.sortedBy { exits[it].isMinor }) {
+                val other = directions[k].first
+                if (others.size == MAX_OTHERS || others.any { abs(between(it.toDouble(), other)) < 20 }) continue
+                others += other.toInt()
+                sides += Side(Point(x[node], y[node]), Point(exits[k].x, exits[k].y))
             }
-            val turn = Found(path.along[i], x[node], y[node], angle.toInt(), others.take(MAX_OTHERS), coming.toInt())
+            val turn = Found(i, path.along[i], x[node], y[node], angle.toInt(), others, coming.toInt(), sides)
             val before = turns.lastOrNull()
-            // A crossing often consists of several places.
-            if (before == null || turn.along - before.along >= ONE_PLACE) turns += turn
-            else if (abs(turn.angle) > abs(before.angle)) turns[turns.lastIndex] = turn
+            // A crossing often consists of several places. But left and then right are two turns, however close.
+            if (before == null || turn.along - before.along >= ONE_PLACE ||
+                abs(turn.angle) >= TURN && abs(before.angle) >= TURN && (turn.angle < 0) != (before.angle < 0)
+            ) turns += turn
+            else turns[turns.lastIndex] = if (abs(turn.angle) > abs(before.angle)) turn.with(before.exits) else before.with(turn.exits)
         }
         return turns
+    }
+
+    /** Turns that follow each other closely become one hint, because there is no time for a second one. */
+    private fun hintsOf(network: WayBack.Network, path: Path, turns: List<Found>): List<Hint> {
+        val groups = ArrayList<MutableList<Found>>()
+        for (turn in turns) {
+            val group = groups.lastOrNull()
+            if (group != null && turn.along - group.last().along <= CLOSE && turn.along - group[0].along <= MAX_GROUP) group += turn
+            else groups += mutableListOf(turn)
+        }
+        return groups.map { group ->
+            val line = piece(network, path, group[0].index, -1).asReversed() +
+                path.nodes.subList(group[0].index, group.last().index + 1).map { Point(network.x[it], network.y[it]) } +
+                piece(network, path, group.last().index, 1)
+            Hint(group[0].along, group.last().along, group.map { isLeft(it.angle, it.others) }, line, group.flatMap { it.exits })
+        }
+    }
+
+    /** The path from a node on, without the node itself. */
+    private fun piece(network: WayBack.Network, path: Path, from: Int, step: Int): List<Point> {
+        val points = ArrayList<Point>()
+        var metres = 0.0
+        var i = from
+        while (i + step in path.nodes.indices && metres < DRAWN) {
+            val a = path.nodes[i]
+            val b = path.nodes[i + step]
+            val part = distance(network, a, b)
+            if (metres + part >= DRAWN) between(network, a, b, (DRAWN - metres) / part).let { points += Point(it.first, it.second) }
+            else points += Point(network.x[b], network.y[b])
+            metres += part
+            i += step
+        }
+        return points
+    }
+
+    /** Where the route goes nearly straight on, the side counts on which it leaves the other path. */
+    private fun isLeft(angle: Int, others: List<Int>): Boolean {
+        val other = others.minByOrNull { abs(it - angle) }
+        return if (abs(angle) >= TURN || other == null) angle < 0 else angle < other
+    }
+
+    /**
+     * Whether the line of the route turns about as much as the path does there. Otherwise the route was followed on the
+     * wrong path, and saying nothing is better than sending somebody there. The place may be a little beside the turn.
+     */
+    private fun fits(line: Steps, turn: Found): Boolean {
+        val middle = ((turn.along - line.along[0]) / STEP).roundToInt()
+        return listOf(1, 2, 3).any { arm ->
+            (middle - 2..middle + 2).any { i ->
+                val a = (i - arm).coerceIn(line.x.indices)
+                val b = i.coerceIn(line.x.indices)
+                val c = (i + arm).coerceIn(line.x.indices)
+                a == b || b == c || abs(between(turn.angle.toDouble(), between(
+                    direction(line.x[b] - line.x[a], line.y[b] - line.y[a]),
+                    direction(line.x[c] - line.x[b], line.y[c] - line.y[b])
+                ))) <= UNLIKE
+            }
+        }
     }
 
     /** The part of the path around one of its nodes that an exit from there could run beside. */
@@ -442,6 +530,10 @@ class Turns(
         const val SIMILAR = 40
         const val AHEAD = 50
         const val ONE_PLACE = 20.0
+        const val CLOSE = 50.0                  // such turns are announced together
+        const val MAX_GROUP = 100.0             // or the picture gets too small
+        const val DRAWN = 25.0                  // of the route before and after the turns
+        const val UNLIKE = 45
         const val MAX_OTHERS = 3
     }
 }
