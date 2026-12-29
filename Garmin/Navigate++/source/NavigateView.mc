@@ -11,6 +11,7 @@ class NavigateView extends WatchUi.View {
     private const LOAD_AHEAD_METRES = 700.0;
     private const TICK_MS = 250;            // for turning; everything else happens once a second
     private const GOODBYE_MS = 1000;
+    private const CLOSE_MS = 3000;          // for the second press of the back button
     private const SAVED_TILES = 40;
     private const SAVED_BYTES = 80000;
     private const MAX_INFO_LINES = 6;
@@ -25,6 +26,7 @@ class NavigateView extends WatchUi.View {
     private var _drawing as Timer.Timer;
     private var _compassOn as Boolean = false;
     private var _backButton as Boolean = false;
+    private var _backTime as Number?;           // of a first press that waits for the second one
     private var _swipes as Number = 0;          // to the right, for the phone's log
     private var _infoOpen as Boolean = false;
     private var _shownInfo as String?;
@@ -55,6 +57,7 @@ class NavigateView extends WatchUi.View {
     private var _shownReading as Float?;
     private var _shownNotice as String?;
 
+    private var _pressAgain as String;
     private var _waitingForGps as String;
     private var _waitingForPhone as String;
     private var _loadingMap as String;
@@ -66,6 +69,7 @@ class NavigateView extends WatchUi.View {
         _direction = new Direction();
         _cache = new TileCache();
         _link = new PhoneLink(_cache, method(:onTile), locator.method(:onPhoneFix));
+        _pressAgain = WatchUi.loadResource(Rez.Strings.PressAgain) as String;
         _waitingForGps = WatchUi.loadResource(Rez.Strings.WaitingForGps) as String;
         _waitingForPhone = WatchUi.loadResource(Rez.Strings.WaitingForPhone) as String;
         _loadingMap = WatchUi.loadResource(Rez.Strings.LoadingMap) as String;
@@ -112,10 +116,26 @@ class NavigateView extends WatchUi.View {
         }
     }
 
-    // Call when the back button is pressed, which closes the app.
-    // Tells the phone, so that it does not offer to open the app again. This closes the app as soon as the phone
-    // has heard it, or after a moment, or when the button is pressed again.
+    // Call when the back button is pressed on the map. Only a second press closes the app, because the first may
+    // be an accident.
     function onBackButton() as Boolean {
+        if (_backButton || isClosing()) {
+            return close();
+        }
+        _backTime = System.getTimer();
+        WatchUi.requestUpdate();
+        return true;
+    }
+
+    private function isClosing() as Boolean {
+        var time = _backTime;
+        return time != null && System.getTimer() - time < CLOSE_MS;
+    }
+
+    // Closes the app because the person wants it.
+    // Tells the phone, so that it does not offer to open the app again. This closes the app as soon as the phone
+    // has heard it, or after a moment, or when this is called again.
+    function close() as Boolean {
         if (_backButton) {
             exit();
             return true;
@@ -536,6 +556,9 @@ class NavigateView extends WatchUi.View {
     }
 
     private function status() as String? {
+        if (isClosing()) {
+            return _pressAgain;
+        }
         if (!hasPosition()) {
             return _waitingForGps;
         }
@@ -631,6 +654,6 @@ class NavigateDelegate extends WatchUi.InputDelegate {
             }
             return true;
         }
-        return false;       // the back button closes the app
+        return false;
     }
 }

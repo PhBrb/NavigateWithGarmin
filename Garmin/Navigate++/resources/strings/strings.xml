@@ -3,5 +3,6 @@
     <string id="WaitingForGps">Waiting for GPS</string>
     <string id="WaitingForPhone">Waiting for phone</string>
     <string id="LoadingMap">Loading map</string>
+    <string id="PressAgain">Press again to close</string>
     <string id="Battery">Battery</string>
 </strings>
