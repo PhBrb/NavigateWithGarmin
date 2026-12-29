@@ -9,10 +9,11 @@ module Switches {
     const KEY = "off";
 
     // The order is part of the protocol, see docs/FORMATS.md.
-    enum { GPS, WEB, MESSAGES, PICTURE, TURNING, COMPASS, PULSE, FAST_TIMER, SAVING, BLACK_SCREEN, RECORDING }
+    enum { GPS, WEB, MESSAGES, PICTURE, TURNING, COMPASS, PULSE, FAST_TIMER, SAVING, BLACK_SCREEN, RECORDING,
+        SCREEN_STATE, TIMER }
 
     const NAMES = ["GPS of watch", "Web requests", "Phone messages", "Map picture", "Turning map", "Compass",
-        "Pulse", "Fast timer", "Saving", "Black screen", "Recording"] as Array<String>;
+        "Pulse", "Fast timer", "Saving", "Black screen", "Recording", "Screen reading", "Timer"] as Array<String>;
 
     var mask as Number = 0;         // a bit for each part that is off
     var failed as Number = 0;       // a bit for each part that is on but did not work, the history has it as off

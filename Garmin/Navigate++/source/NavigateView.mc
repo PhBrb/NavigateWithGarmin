@@ -123,7 +123,7 @@ class NavigateView extends WatchUi.View {
         }
         _backButton = true;
         _exitTime = System.getTimer() + GOODBYE_MS;
-        if (!_link.sayGoodbye(method(:exit))) {
+        if (!Switches.isOn(Switches.TIMER) || !_link.sayGoodbye(method(:exit))) {
             exit();         // while recording, the watch leaves closing the app to the app
         }
         return true;
@@ -210,7 +210,7 @@ class NavigateView extends WatchUi.View {
     }
 
     function noteEnd() as Void {
-        LastRun.end(_backButton, System.getDisplayMode() == System.DISPLAY_MODE_OFF, _compassOn, _swipes);
+        LastRun.end(_backButton, isDark(), _compassOn, _swipes);
     }
 
     // Without a listener the watch may keep returning the same old compass reading, which Direction notices.
@@ -231,11 +231,18 @@ class NavigateView extends WatchUi.View {
         if (!Switches.isOn(Switches.FAST_TIMER)) {
             _ticksPerSecond = 1;
         }
-        _clock.start(method(:onTick), _ticksPerSecond == 1 ? 1000 : TICK_MS, true);
+        if (Switches.isOn(Switches.TIMER)) {        // without it there is no map, and nothing is current
+            _clock.start(method(:onTick), _ticksPerSecond == 1 ? 1000 : TICK_MS, true);
+        }
     }
 
     function onHide() as Void {
         stop();
+    }
+
+    // Without reading it, the app goes on as if the screen were on.
+    private function isDark() as Boolean {
+        return Switches.isOn(Switches.SCREEN_STATE) && System.getDisplayMode() == System.DISPLAY_MODE_OFF;
     }
 
     private function heading() as Float? {
@@ -330,7 +337,7 @@ class NavigateView extends WatchUi.View {
             exit();
         }
         var wasOff = _isScreenOff;
-        _isScreenOff = System.getDisplayMode() == System.DISPLAY_MODE_OFF;
+        _isScreenOff = isDark();
         if (!hasPosition()) {
             _direction.onPositionLost();
         }
@@ -447,7 +454,7 @@ class NavigateView extends WatchUi.View {
         _shownNotice = _link.notice();
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
-        if (System.getDisplayMode() == System.DISPLAY_MODE_OFF) {
+        if (isDark()) {
             return;
         }
         if (_infoOpen) {
