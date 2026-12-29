@@ -118,11 +118,15 @@ class NavigateView extends WatchUi.View {
     // has heard it, or after a moment, or when the button is pressed again.
     function onBackButton() as Boolean {
         if (_backButton) {
-            return false;
+            exit();
+            return true;
         }
         _backButton = true;
         _exitTime = System.getTimer() + GOODBYE_MS;
-        return _link.sayGoodbye(method(:exit));
+        if (!_link.sayGoodbye(method(:exit))) {
+            exit();         // while recording, the watch leaves closing the app to the app
+        }
+        return true;
     }
 
     function exitByButton() as Void {

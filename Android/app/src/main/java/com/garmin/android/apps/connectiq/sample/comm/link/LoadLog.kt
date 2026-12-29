@@ -167,7 +167,7 @@ class LoadLog(
         /** The parts that can be switched off on the watch, see Switches.mc. */
         private val SWITCHES = listOf(
             "GPS of the watch", "web requests", "phone messages", "map picture", "turning", "compass", "pulse", "fast timer",
-            "saving", "black screen"
+            "saving", "black screen", "recording"
         )
 
         /** So many tiles the watch asks for at most. */

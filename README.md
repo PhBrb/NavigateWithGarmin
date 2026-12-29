@@ -32,6 +32,7 @@ Maps can also be made on a PC, for example for areas that are too big for the ph
 | Move the map | This is not possible. Your position is always in the middle. To look at other places, use "Show map on this phone". |
 | Arrow in the middle | This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points, or stays as it was if the compass gives nothing new. Green means that the position is current. Grey means that it is old or missing. |
 | Red dot at the edge | North on the map. |
+| Activity | While the app is open, it records an activity, because covering the screen could otherwise close it. It always throws the recording away. |
 | Light blue ring at the edge | North according to the compass of the watch. It is only there if you switch it on under "Debug" in the phone app. If the dot is inside the ring, both agree. |
 | Pink line | Your planned route. The legend of the map on the phone explains the other lines and symbols. |
 | Bar at the bottom | The scale: 50, 100, 200 or 500 m, depending on the zoom. The two larger ones leave out details such as buildings. |

@@ -108,7 +108,7 @@ module LastRun {
 
     function flags(screenOff as Boolean, compassOn as Boolean) as Number {
         return (screenOff ? SCREEN_OFF : 0) | (compassOn ? COMPASS_ON : 0) | (_fromGlance ? FROM_GLANCE : 0)
-            | (Switches.mask << SWITCHES_SHIFT);
+            | ((Switches.mask | Switches.failed) << SWITCHES_SHIFT);
     }
 
     // Seconds since the last pulse or -1, seconds since the screen went on or off, quality of the position,
