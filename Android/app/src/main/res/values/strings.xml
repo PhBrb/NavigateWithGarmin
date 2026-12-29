@@ -45,7 +45,7 @@
         <item>\"Loading map\"</item>
     </string-array>
     <string-array name="help_texts">
-        <item>Open Navigate++ in the list of apps on the watch, or tap \"Open on watch\" in this app. The phone can stay in your pocket, but this app has to stay connected.</item>
+        <item>Open this app once, then open Navigate++ in the list of apps on the watch, or tap \"Open on watch\" in this app. The phone can stay in your pocket, but this app has to stay connected.</item>
         <item>Tap twice quickly on the upper half of the screen to zoom in, or on the lower half to zoom out. There are four steps. A single tap does nothing, so you can use it to light up the screen.</item>
         <item>Press the upper button to switch between two views: the map turns so that your direction is up, or north stays up.</item>
         <item>Swipe to the right to see the time, the battery of the watch, the distance left on your route from the point on it that is closest to you, the distance travelled along the route, the time of arrival, and the sunset. The arrival uses your average speed over the last 20 seconds of walking. Swipe to the left or press the lower button to go back to the map. Grey values are old, because this phone did not answer.</item>
@@ -158,6 +158,8 @@
     <string name="reopen">Offer to reopen it</string>
     <string name="reopen_info">The watch sometimes closes apps by itself. If Navigate++ goes quiet on the watch without being closed with the lower button, the watch asks after about a minute whether to open it again, up to three times. Your phone also shows a notification with a button for it, which the watch shows too if Garmin Connect may forward the notifications of this app.</string>
     <string name="reopen_try">Try the notification</string>
+    <string name="stop_after_goodbye">Disconnect 10 minutes after I close it</string>
+    <string name="stop_after_goodbye_info">After you close Navigate++ on the watch, this app stops sending the map and its notification disappears. Open this app again before your next walk, because the watch cannot start it.</string>
     <string name="reopen_channel">Reopening the watch app</string>
     <string name="reopen_title">Navigate++ was closed on the watch</string>
     <string name="reopen_text">Open it again to go on with the map.</string>

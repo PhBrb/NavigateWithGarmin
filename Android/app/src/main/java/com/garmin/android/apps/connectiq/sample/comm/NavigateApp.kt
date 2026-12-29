@@ -37,6 +37,9 @@ class NavigateApp : Application() {
         }
     var serviceRunning = false
 
+    /** The service ended because the watch app was closed, and starts again when this app is opened. */
+    var stoppedByItself = false
+
     /** What came out of trying web requests, or null. Change it on the main thread. */
     var webTest: String? = null
         set(value) {
@@ -72,6 +75,11 @@ class NavigateApp : Application() {
     var keepDownloads: Boolean
         get() = settings.getBoolean(KEEP_DOWNLOADS, true)
         set(value) = settings.edit().putBoolean(KEEP_DOWNLOADS, value).apply()
+
+    /** Whether the service ends some time after the watch app was closed. */
+    var stopAfterGoodbye: Boolean
+        get() = settings.getBoolean(STOP_AFTER_GOODBYE, true)
+        set(value) = settings.edit().putBoolean(STOP_AFTER_GOODBYE, value).apply()
     private val settings by lazy { getSharedPreferences("watch", MODE_PRIVATE) }
 
     val infoPage by lazy { InfoPage(settings, { DateFormat.getTimeFormat(this).format(Date(it)) }) }
@@ -105,6 +113,7 @@ class NavigateApp : Application() {
         const val COMPASS_NORTH = "compass_north"
         const val ROADS_FIRST = "roads_first"
         const val REOPEN = "reopen"
+        const val STOP_AFTER_GOODBYE = "stop_after_goodbye"
         const val KEEP_DOWNLOADS = "keep_downloads"
     }
 }

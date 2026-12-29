@@ -120,6 +120,10 @@ class MainActivity : AppCompatActivity() {
             isChecked = app.options.reopen
             setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(reopen = checked) }
         }
+        findViewById<CompoundButton>(R.id.stop_after_goodbye).apply {
+            isChecked = app.stopAfterGoodbye
+            setOnCheckedChangeListener { _, checked -> app.stopAfterGoodbye = checked }
+        }
         val sources = findViewById<RadioGroup>(R.id.position_source)
         sources.check(SOURCES.getValue(app.options.source))
         sources.setOnCheckedChangeListener { _, id ->
@@ -148,7 +152,7 @@ class MainActivity : AppCompatActivity() {
         app.addListener(refresh)
         app.library.reload()
         // After a restart in the background Android keeps the location from the service until the app is seen.
-        if (app.serviceRunning && app.options.source != PositionSource.WATCH) WatchService.start(this)
+        if (app.stoppedByItself || app.serviceRunning && app.options.source != PositionSource.WATCH) WatchService.start(this)
         show()
     }
 

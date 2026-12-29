@@ -47,9 +47,13 @@ class WatchService : Service() {
     private val roadsFirst = RoadsFirst()
     private val reopener = Reopener(SystemClock::elapsedRealtime)
     private val notifyClosed = Runnable { if (!stopped) notifyClosed() }
-    private val checkReopen = Runnable { checkReopener() }
-    private val reopenAlarm =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) AlarmManager.OnAlarmListener { checkReopener() } else null
+    private val reopenAlarm = Alarm("reopen") { checkReopener() }
+
+    /** The person closed the watch app, so the notification of this service should not stay forever. */
+    private val stopAlarm = Alarm("stop") {
+        app.stoppedByItself = true
+        stopSelf()
+    }
 
     // While trying web requests.
     private var testing = false
@@ -122,6 +126,8 @@ class WatchService : Service() {
         }
         if (!usesPhone()) position.stop()
         app.phonePosition = positionStatus()
+        app.stoppedByItself = false
+        stopAlarm.cancel()
         if (intent?.action == ACTION_OPEN && ready) openOnWatch()
         if (intent?.action == ACTION_TEST_WEB) startTest()
         if (intent?.action == ACTION_NOTIFY) notifyClosed()
@@ -131,7 +137,8 @@ class WatchService : Service() {
     override fun onDestroy() {
         stopped = true
         main.removeCallbacksAndMessages(null)
-        cancelAlarm()
+        reopenAlarm.cancel()
+        stopAlarm.cancel()
         server?.close()
         position.stop()
         app.removeListener(libraryListener)
@@ -366,29 +373,39 @@ class WatchService : Service() {
         main.removeCallbacks(notifyClosed)
         NotificationManagerCompat.from(this).cancel(CLOSED_NOTIFICATION)
         scheduleReopener()
+        if (goodbye && app.stopAfterGoodbye) stopAlarm.set(SystemClock.elapsedRealtime() + STOP_MS) else stopAlarm.cancel()
     }
 
-    /** An alarm, because the phone may sleep in a pocket, which stops the clock of a [Handler]. */
-    private fun scheduleReopener() {
-        main.removeCallbacks(checkReopen)
-        cancelAlarm()
-        val due = reopener.due ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && reopenAlarm != null) {
-            try {
-                getSystemService(AlarmManager::class.java)
-                    .setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, due, "reopen", reopenAlarm, main)
-                return
-            } catch (e: SecurityException) {
-                Log.w(TAG, "No exact alarm", e)
+    /** Calls [action] at a time, also while the phone sleeps in a pocket, which stops the clock of a [Handler]. */
+    private inner class Alarm(private val tag: String, private val action: () -> Unit) {
+        private val run = Runnable { if (!stopped) action() }
+        private val listener = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) AlarmManager.OnAlarmListener { run.run() } else null
+
+        fun set(due: Long) {
+            cancel()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && listener != null) {
+                try {
+                    getSystemService(AlarmManager::class.java)
+                        .setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, due, tag, listener, main)
+                    return
+                } catch (e: SecurityException) {
+                    Log.w(TAG, "No exact alarm", e)
+                }
+            }
+            main.postDelayed(run, (due - SystemClock.elapsedRealtime()).coerceAtLeast(0))
+        }
+
+        fun cancel() {
+            main.removeCallbacks(run)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && listener != null) {
+                getSystemService(AlarmManager::class.java).cancel(listener)
             }
         }
-        main.postDelayed(checkReopen, (due - SystemClock.elapsedRealtime()).coerceAtLeast(0))
     }
 
-    private fun cancelAlarm() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && reopenAlarm != null) {
-            getSystemService(AlarmManager::class.java).cancel(reopenAlarm)
-        }
+    private fun scheduleReopener() {
+        val due = reopener.due
+        if (due == null) reopenAlarm.cancel() else reopenAlarm.set(due)
     }
 
     private fun checkReopener() {
@@ -487,6 +504,7 @@ class WatchService : Service() {
         private const val CLOSED_CHANNEL = "closed"
         private const val CLOSED_NOTIFICATION = 3
         private const val PROMPT_MS = 15_000L
+        private const val STOP_MS = 600_000L
         private const val ACTION_OPEN = "open"
         private const val ACTION_TEST_WEB = "test web"
         private const val ACTION_NOTIFY = "notify"
