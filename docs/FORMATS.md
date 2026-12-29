@@ -105,7 +105,7 @@ With it comes `d=pulse,screen,quality,battery,memory`: seconds since the last pu
 went on or off, GPS quality 0 to 4, percent, and kB. Without a wrist there is no pulse.
 
 When the person closes the app with the back button, it says goodbye: a web request with `b=1`, or the message `["b"]`.
-Without it the phone app offers on the watch to open the app again, if the watch has gone quiet during a walk.
+Without it the phone app offers on the watch to open the app again, if the watch has gone quiet.
 
 `q=4,dataId,8,px,py,speed` asks for the lines of the info page. The answer is `["i",dataId,name,value,...]`
 with texts that the watch shows below its battery, up to five lines. speed is the average while walking in cm/s, or 0.

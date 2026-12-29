@@ -96,7 +96,9 @@ class SwitchesDelegate extends WatchUi.Menu2InputDelegate {
         if (_mask != Switches.mask || _type != Recording.type) {
             Application.Storage.setValue(Recording.TYPE_KEY, _type);
             Application.Storage.setValue(Switches.KEY, _mask);
-            _view.exitByButton();
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
+            _view.onBackButton();
+            return;
         }
         WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
     }

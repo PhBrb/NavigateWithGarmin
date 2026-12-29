@@ -215,7 +215,9 @@ class PhoneLink {
     // Tells the phone that the person closes the app, and calls onDone when it knows. Returns false if there is
     // nobody to tell.
     function sayGoodbye(onDone as Method() as Void) as Boolean {
-        if (!connected) {
+        // An answer may be missing for a moment, but the phone still has to know.
+        if (!(connected || System.getDeviceSettings().phoneConnected)
+                || !(Switches.isOn(Switches.WEB) || Switches.isOn(Switches.MESSAGES))) {
             return false;
         }
         _onGoodbye = onDone;

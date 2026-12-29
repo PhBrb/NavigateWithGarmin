@@ -25,7 +25,6 @@ class NavigateView extends WatchUi.View {
     private var _drawing as Timer.Timer;
     private var _compassOn as Boolean = false;
     private var _backButton as Boolean = false;
-    private var _exitTime as Number = 0;
     private var _swipes as Number = 0;          // to the right, for the phone's log
     private var _infoOpen as Boolean = false;
     private var _shownInfo as String?;
@@ -122,16 +121,13 @@ class NavigateView extends WatchUi.View {
             return true;
         }
         _backButton = true;
-        _exitTime = System.getTimer() + GOODBYE_MS;
-        if (!Switches.isOn(Switches.TIMER) || !_link.sayGoodbye(method(:exit))) {
+        if (_link.sayGoodbye(method(:exit))) {
+            _clock.stop();
+            _clock.start(method(:exit), GOODBYE_MS, false);
+        } else {
             exit();         // while recording, the watch leaves closing the app to the app
         }
         return true;
-    }
-
-    function exitByButton() as Void {
-        _backButton = true;
-        exit();
     }
 
     function exit() as Void {
@@ -224,6 +220,9 @@ class NavigateView extends WatchUi.View {
     }
 
     function onShow() as Void {
+        if (_backButton) {
+            return;         // back from the switches, only waiting for the goodbye
+        }
         _link.resume();
         setCompass(compassNorth() != null);
         _direction.onCompass(heading());
@@ -333,9 +332,6 @@ class NavigateView extends WatchUi.View {
 
     // Looks for a new direction often, but only refreshes the screen when something has changed.
     function onTick() as Void {
-        if (_backButton && System.getTimer() - _exitTime >= 0) {
-            exit();
-        }
         var wasOff = _isScreenOff;
         _isScreenOff = isDark();
         if (!hasPosition()) {

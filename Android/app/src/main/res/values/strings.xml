@@ -155,8 +155,8 @@
     <string name="roads_first">Send roads and paths first by message</string>
     <string name="roads_first_info">The four map tiles around you appear on the watch with only the route, roads and paths, and get everything else right after. This is only for messages, which are slow. Web requests bring whole tiles at once.</string>
     <string name="section_reopen">When the watch closes the app</string>
-    <string name="reopen">Offer to reopen it during a walk</string>
-    <string name="reopen_info">The watch sometimes closes apps by itself. If Navigate++ goes quiet on the watch while you are walking, the watch asks after about a minute whether to open it again, up to three times. Your phone also shows a notification with a button for it, which the watch shows too if Garmin Connect may forward the notifications of this app.</string>
+    <string name="reopen">Offer to reopen it</string>
+    <string name="reopen_info">The watch sometimes closes apps by itself. If Navigate++ goes quiet on the watch without being closed with the lower button, the watch asks after about a minute whether to open it again, up to three times. Your phone also shows a notification with a button for it, which the watch shows too if Garmin Connect may forward the notifications of this app.</string>
     <string name="reopen_try">Try the notification</string>
     <string name="reopen_channel">Reopening the watch app</string>
     <string name="reopen_title">Navigate++ was closed on the watch</string>

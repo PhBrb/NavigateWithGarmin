@@ -23,7 +23,6 @@ import androidx.core.content.ContextCompat
 import com.garmin.android.apps.connectiq.sample.comm.MainActivity
 import com.garmin.android.apps.connectiq.sample.comm.NavigateApp
 import com.garmin.android.apps.connectiq.sample.comm.R
-import com.garmin.android.apps.connectiq.sample.comm.map.Tiles
 import com.garmin.android.connectiq.ConnectIQ
 import com.garmin.android.connectiq.IQApp
 import com.garmin.android.connectiq.IQDevice
@@ -80,7 +79,7 @@ class WatchService : Service() {
         server = try {
             LocalServer(position = ::positionFor) { request ->
                 main.post {
-                    onContact(request.position, request.goodbye)
+                    onContact(request.goodbye)
                     showActive()
                     wakePosition(request)
                     onWebRequest(request)
@@ -158,10 +157,13 @@ class WatchService : Service() {
         for (device in devices) {
             connectIQ.registerForDeviceEvents(device) { changed, status -> main.post { onStatus(changed, status) } }
             connectIQ.registerForAppEvents(device, watchApp) { from, _, message, _ ->
-                if (Protocol.isGoodbye(message)) main.post { onContact(null, goodbye = true) }
+                if (Protocol.isGoodbye(message)) main.post { onContact(goodbye = true) }
                 Protocol.parseRequest(message)?.let { request ->
                     val entry = app.loadLog.onRequest(request, byMessage = true, phoneState())
-                    main.post { answer(from, request, entry) }
+                    main.post {
+                        onContact() // not in answer(), which may run again after a goodbye
+                        answer(from, request, entry)
+                    }
                 }
             }
             onStatus(device, connectIQ.getDeviceStatus(device))
@@ -233,7 +235,6 @@ class WatchService : Service() {
 
     private fun answer(device: IQDevice, request: Protocol.Request, entry: LoadLog.Entry?) {
         if (stopped) return
-        onContact(request.position)
         wakePosition(request)
         if (testing) { // the watch gives up on messages after four without an answer
             app.loadLog.onIgnored(entry)
@@ -359,9 +360,9 @@ class WatchService : Service() {
         connectIQ.openApplication(device, watchApp) { _, _, status -> Log.d(TAG, "Open on watch: $status") }
     }
 
-    private fun onContact(position: Tiles.Point?, goodbye: Boolean = false) {
+    private fun onContact(goodbye: Boolean = false) {
         if (stopped) return
-        if (goodbye) reopener.onGoodbye() else reopener.onContact(position)
+        if (goodbye) reopener.onGoodbye() else reopener.onContact()
         main.removeCallbacks(notifyClosed)
         NotificationManagerCompat.from(this).cancel(CLOSED_NOTIFICATION)
         scheduleReopener()
@@ -408,7 +409,7 @@ class WatchService : Service() {
             main.post {
                 if (stopped) return@post
                 val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
-                app.loadLog.note("Watch app quiet during a walk, offered to reopen it at $time: ${status.name}")
+                app.loadLog.note("Watch app quiet, offered to reopen it at $time: ${status.name}")
                 if (status == ConnectIQ.IQOpenApplicationStatus.APP_IS_ALREADY_RUNNING) {
                     main.removeCallbacks(notifyClosed)
                     reopener.onStillOpen()
