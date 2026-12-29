@@ -115,6 +115,32 @@ Without it the phone app offers on the watch to open the app again, if the watch
 `q=4,dataId,8,px,py,speed` asks for the lines of the info page. The answer is `["i",dataId,name,value,...]`
 with texts that the watch shows below its battery, up to five lines. speed is the average while walking in cm/s, or 0.
 
+### Turns
+
+After the tiles on the screen, the watch asks for the turns of the route, once for every dataId: `q=4,dataId,6,px,py,offset`.
+The answer is `["n",dataId,total,offset,bytes]` with a part of the bytes in Base64, from offset on. The watch asks for the
+next part until it has total bytes. total is -1 while the phone is still looking for the turns, and 0 if there are none.
+
+| Bytes | Meaning |
+|---|---|
+| 1 | version, 1 |
+| 2 | number of points n of the simplified route |
+| 8 | x and y of the first point (4 each), in 1/2048 of a tile |
+| 6 (n - 1) | for each further point the steps in x and y (2 each, signed), and the distance along the route in decimetres (2). 0 is a gap in the route |
+| 9 per turn | see below |
+
+| Bytes | Meaning |
+|---|---|
+| 4 | decimetres from the start of the route |
+| 1 | where the route goes on: signed, in steps of 2 degrees to the right of the direction in which one arrives |
+| 1 | 1 for left, 0 for right. Where the route goes nearly straight on, this is the side on which it leaves the other path |
+| 3 | up to three other paths, angles like above, -128 for none |
+
+The watch stores the bytes. It finds its place on the line by itself, so it announces turns without the phone, and
+after it was closed. The phone finds the turns in `Turns.kt`: it follows the route on the paths of the map, connected as for
+the way back, and takes the places where another path leaves them. A turn of less than 35 degrees only counts if
+another path goes in nearly the same direction.
+
 ### The way back to the route
 
 The phone compares every position in a request with the route. It adds `"w": [state,seconds,id,text]` to its answers

@@ -30,6 +30,7 @@ class PhoneLink {
     private const INFO_MS = 5000;
     private const WAY_LEVEL = 7;            // instead of a level, asks for the way back to the route
     private const WAY_RETRY_MS = 4000;
+    private const TURNS_LEVEL = 6;          // instead of a level, asks for the turns of the route
 
     private const PROBE_TIMEOUT_MS = 8000;
     private const PROBE_PAUSE_MS = 60000;   // doubles with every failure in a row
@@ -46,6 +47,7 @@ class PhoneLink {
     private var _nextInfo as Number = 0;
 
     var wayBack as WayBack = new WayBack();
+    var turns as Turns = new Turns();
 
     private var _cache as TileCache;
     private var _onTile as Method(tile as Tile?) as Void;
@@ -169,6 +171,18 @@ class PhoneLink {
             missing = findMissing(reachX, reachY, level);
         }
         loading = missing.size() > 0;
+        if (_dataId != 0 && !loadingVisible) {
+            var from = turns.question(_dataId);
+            if (from != null) {
+                turns.onSent();
+                _waiting = _useWeb;     // an older phone app ignores it as a message
+                _notBefore = now + (_useWeb ? TIMEOUT_MS : WAY_RETRY_MS);
+                var request = header(TURNS_LEVEL, located);
+                request.add(from);
+                ask(request);
+                return;
+            }
+        }
         if (!loading && _dataId != 0 && now - _nextCheck < 0) {
             return;
         }
@@ -190,7 +204,8 @@ class PhoneLink {
             _notBefore = now + TIMEOUT_MS;
         }
         var pause = styles == null ? 60 : styles.checkSeconds;
-        _nextCheck = now + (_isIdle && pause < IDLE_SECONDS ? IDLE_SECONDS : pause) * 1000;
+        // Close to a turn, the watch may need the position from the phone also while the screen is off.
+        _nextCheck = now + (_isIdle && pause < IDLE_SECONDS && !turns.isNear() ? IDLE_SECONDS : pause) * 1000;
         ask(numbers);
     }
 
@@ -319,6 +334,7 @@ class PhoneLink {
         _useWeb = canChange() ? state.useWeb : Switches.isOn(Switches.WEB);
         _hasWorked = true;
         _nextProbe = System.getTimer();
+        turns.restore(_dataId);
         for (var i = 0; i < state.tiles.size(); i++) {
             _cache.put(state.tiles[i], _x, _y);
         }
@@ -492,6 +508,11 @@ class PhoneLink {
             if (!_useWeb) {             // the answer for a tile may still be on its way
                 onAnswer();
                 return;
+            }
+        } else if (type.equals("n")) {
+            if (dataId == _dataId) {
+                var part = data[4] as String;
+                turns.onPart(dataId, data[2] as Number, data[3] as Number, part.length() > 0 ? decode(part) : []b);
             }
         } else if (type.equals("r")) {
             // The phone sends this by itself, so it does not tell whether the watch reaches the phone.

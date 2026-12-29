@@ -8,6 +8,7 @@ import android.text.format.DateFormat
 import com.garmin.android.apps.connectiq.sample.comm.link.InfoPage
 import com.garmin.android.apps.connectiq.sample.comm.link.LoadLog
 import com.garmin.android.apps.connectiq.sample.comm.link.PositionSource
+import com.garmin.android.apps.connectiq.sample.comm.link.TurnGuide
 import com.garmin.android.apps.connectiq.sample.comm.link.WatchOptions
 import com.garmin.android.apps.connectiq.sample.comm.link.WayGuide
 import com.garmin.android.apps.connectiq.sample.comm.make.Downloads
@@ -69,7 +70,8 @@ class NavigateApp : Application() {
         set(value) {
             field = value
             settings.edit().putString(SOURCE, value.source.name).putBoolean(COMPASS_NORTH, value.compassNorth)
-                .putBoolean(ROADS_FIRST, value.roadsFirst).putBoolean(REOPEN, value.reopen).apply()
+                .putBoolean(ROADS_FIRST, value.roadsFirst).putBoolean(REOPEN, value.reopen)
+                .putBoolean(TURNS, value.turns).apply()
             notifyChanged()
         }
 
@@ -86,9 +88,11 @@ class NavigateApp : Application() {
 
     val infoPage by lazy { InfoPage(settings, { DateFormat.getTimeFormat(this).format(Date(it)) }, wayGuide) }
 
-    /** Finding a way back may take seconds, and the map for the watch is more urgent. */
+    val turnGuide by lazy { TurnGuide(library::tile, { searches.execute(it) }) { main.post { notifyChanged() } } }
+
+    /** Finding a way back or the turns may take seconds, and the map for the watch is more urgent. */
     private val searches = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "way back").apply {
+        Thread(task, "searches").apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY
         }
@@ -115,9 +119,13 @@ class NavigateApp : Application() {
         super.onCreate()
         val source = PositionSource.values().firstOrNull { it.name == settings.getString(SOURCE, null) }
         options = WatchOptions(source ?: PositionSource.WATCH, settings.getBoolean(COMPASS_NORTH, false),
-            settings.getBoolean(ROADS_FIRST, true), settings.getBoolean(REOPEN, true))
+            settings.getBoolean(ROADS_FIRST, true), settings.getBoolean(REOPEN, true),
+            settings.getBoolean(TURNS, true))
         watchStatus = getString(R.string.watch_stopped)
-        library = Library(this) { main.post { notifyChanged() } }
+        library = Library(this) {
+            library.state.let { turnGuide.prepare(it.route, it.dataId) }
+            main.post { notifyChanged() }
+        }
         library.reload()
     }
 
@@ -137,6 +145,7 @@ class NavigateApp : Application() {
         const val COMPASS_NORTH = "compass_north"
         const val ROADS_FIRST = "roads_first"
         const val REOPEN = "reopen"
+        const val TURNS = "turns"
         const val STOP_AFTER_GOODBYE = "stop_after_goodbye"
         const val KEEP_DOWNLOADS = "keep_downloads"
     }

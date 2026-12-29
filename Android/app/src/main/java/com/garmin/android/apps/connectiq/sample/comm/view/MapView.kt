@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import com.garmin.android.apps.connectiq.sample.comm.map.Tiles
+import com.garmin.android.apps.connectiq.sample.comm.route.Turns
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.PI
@@ -35,6 +36,15 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         set(value) {
             field = value
             reload()
+        }
+
+    /** The places on the route that the watch announces. */
+    var turns = emptyList<Turns.Turn>()
+        set(value) {
+            if (field !== value) {
+                field = value
+                invalidate()
+            }
         }
 
     /** Called when the user moves the map away from the position, or back to it. */
@@ -226,6 +236,10 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             shown.set(x(it.area.left), y(it.area.top), x(it.area.right), y(it.area.bottom))
             canvas.drawBitmap(it.bitmap, null, shown, bitmapPaint)
         }
+        if (metresPerDp <= LAST_WITH_TURNS) for (turn in turns) {
+            val p = Tiles.project(turn.place.lat, turn.place.lon)
+            drawTurn(canvas, turn, x(p.x), y(p.y))
+        }
         location?.let {
             val p = Tiles.project(it.latitude, it.longitude)
             drawPosition(canvas, it, x(p.x), y(p.y))
@@ -250,6 +264,21 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
             paint.strokeWidth = 1.5f * density
             if (location.hasBearing()) canvas.drawPath(arrow, paint) else canvas.drawCircle(0f, 0f, 7 * density, paint)
         }
+        canvas.restore()
+    }
+
+    /** A white disc with an arrow in the direction in which the route goes on. */
+    private fun drawTurn(canvas: Canvas, turn: Turns.Turn, x: Float, y: Float) {
+        if (x < 0 || y < 0 || x > width || y > height) return
+        canvas.save()
+        canvas.translate(x, y)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.WHITE
+        canvas.drawCircle(0f, 0f, 10 * density, paint)
+        canvas.rotate((turn.heading + turn.angle).toFloat())
+        canvas.scale(0.6f, 0.6f)
+        paint.color = ROUTE_COLOR
+        canvas.drawPath(arrow, paint)
         canvas.restore()
     }
 
@@ -278,6 +307,8 @@ class MapView @JvmOverloads constructor(context: Context, attrs: AttributeSet? =
         const val MIN_METRES_PER_DP = 0.3
         const val MAX_METRES_PER_DP = 16.0
         const val LAST_DETAILED = 3.0
+        const val LAST_WITH_TURNS = 5.0
+        val ROUTE_COLOR = 0xFFFF00AA.toInt()
         val SCALE_BARS = listOf(20, 50, 100, 200, 500, 1000)
     }
 }

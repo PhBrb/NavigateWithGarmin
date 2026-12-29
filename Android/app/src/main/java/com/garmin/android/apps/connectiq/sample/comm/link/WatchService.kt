@@ -252,7 +252,8 @@ class WatchService : Service() {
             waiting = { answer(device, request, entry) }
             return
         }
-        if (request.tiles.isEmpty() && request.dataId == dataId() && !request.wantsInfo && request.wayAnswer == null) {
+        if (request.tiles.isEmpty() && request.dataId == dataId() && !request.wantsInfo &&
+            request.wayAnswer == null && request.turnsFrom == null) {
             app.infoPage.onPosition(app.library.state.route, request.position)
             showActive()
             val way = wayFor(request)
@@ -296,6 +297,11 @@ class WatchService : Service() {
         if (wayAnswer != null && request.dataId == dataId) {
             app.wayGuide.onAnswer(wayAnswer)
             return app.wayGuide.message()
+        }
+        val turnsFrom = request.turnsFrom
+        if (turnsFrom != null && request.dataId == dataId) {
+            val state = app.library.state
+            return app.turnGuide.message(dataId, state.route, state.dataId, turnsFrom, app.options.turns) { Base64.encodeToString(it, Base64.NO_WRAP) }
         }
         if (request.wantsInfo && request.dataId == dataId) return Protocol.infoMessage(dataId, app.infoPage.lines(request.speed))
         return Protocol.answer(dataId, request, app.library::tile, { Base64.encodeToString(it, Base64.NO_WRAP) }, app.options,

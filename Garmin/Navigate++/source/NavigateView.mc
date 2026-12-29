@@ -59,6 +59,7 @@ class NavigateView extends WatchUi.View {
     private var _shownStatus as String?;
     private var _shownReading as Float?;
     private var _shownNotice as String?;
+    private var _shownTurn as String?;
 
     private var _pressAgain as String;
     private var _waitingForGps as String;
@@ -96,6 +97,7 @@ class NavigateView extends WatchUi.View {
             state.tiles = _cache.nearest(_x, _y, SAVED_TILES, SAVED_BYTES);
             state.save();
         }
+        _link.turns.savePlace();
     }
 
     // Shows what the app showed when it was closed. The arrow is grey until there is a new position.
@@ -460,6 +462,9 @@ class NavigateView extends WatchUi.View {
         _batteryUse.check();
         locator.check(_isScreenOff);
         _link.wayBack.isPositionGood = hasPosition() && _accuracy >= Position.QUALITY_USABLE;
+        if (hasPosition()) {
+            _link.turns.follow(_x, _y, _tileWidth, _link.wayBack.isPositionGood, _isScreenOff);
+        }
         takeStyles();
         var renderer = _renderer;
         var styles = _styles;
@@ -495,6 +500,7 @@ class NavigateView extends WatchUi.View {
             || ((_y - _shownY) * scaleY()).abs() >= 1
             || System.getClockTime().min != _shownMinute
             || !same(status(), _shownStatus)
+            || !same(_link.turns.state(), _shownTurn)
             || !same(notice(), _shownNotice);
     }
 
@@ -532,6 +538,7 @@ class NavigateView extends WatchUi.View {
         _shownStatus = status();
         _shownReading = _direction.reading;
         _shownNotice = notice();
+        _shownTurn = _link.turns.state();
         _shownWay = _link.wayBack.version();
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
@@ -555,6 +562,9 @@ class NavigateView extends WatchUi.View {
             drawNorth(dc);
             if (_styles != null) {
                 drawScale(dc, _styles.scaleBar[_zoom]);
+            }
+            if (hasPosition()) {
+                _link.turns.draw(dc);
             }
         }
         var ring = compassNorth();

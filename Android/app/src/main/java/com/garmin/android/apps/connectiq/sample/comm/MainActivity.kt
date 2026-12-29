@@ -30,6 +30,7 @@ import com.garmin.android.apps.connectiq.sample.comm.map.Library
 import com.garmin.android.apps.connectiq.sample.comm.route.RouteFiles
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
     private val app get() = application as NavigateApp
@@ -115,6 +116,10 @@ class MainActivity : AppCompatActivity() {
         findViewById<CompoundButton>(R.id.roads_first).apply {
             isChecked = app.options.roadsFirst
             setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(roadsFirst = checked) }
+        }
+        findViewById<CompoundButton>(R.id.turns).apply {
+            isChecked = app.options.turns
+            setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(turns = checked) }
         }
         findViewById<CompoundButton>(R.id.reopen).apply {
             isChecked = app.options.reopen
@@ -261,6 +266,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         showRoutes(state)
+        findViewById<TextView>(R.id.turns_status).text = turnsStatus(state)
 
         val date = DateFormat.getDateInstance(DateFormat.MEDIUM)
         val lines = state.maps.map {
@@ -275,6 +281,15 @@ class MainActivity : AppCompatActivity() {
             Library.Folder.READY -> if (lines.isEmpty()) R.string.maps_empty else null
         }
         findViewById<TextView>(R.id.map_status).text = (lines + listOfNotNull(folder?.let(::getString))).joinToString("\n")
+    }
+
+    private fun turnsStatus(state: Library.State): String {
+        if (state.route == null) return getString(R.string.turns_no_route)
+        if (state.maps.isEmpty()) return getString(R.string.turns_no_map)
+        val found = app.turnGuide.result ?: return getString(R.string.turns_searching)
+        val percent = (found.followed * 100).roundToInt()
+        return getString(R.string.turns_found, found.turns.size) +
+            if (percent < 98) " " + getString(R.string.turns_partly, 100 - percent) else ""
     }
 
     private companion object {

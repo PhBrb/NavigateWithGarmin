@@ -14,5 +14,8 @@ data class WatchOptions(
     val roadsFirst: Boolean = true,
 
     /** See [Reopener]. */
-    val reopen: Boolean = true
+    val reopen: Boolean = true,
+
+    /** Whether the watch announces the turns of the route, see [TurnGuide]. This is no part of the styles. */
+    val turns: Boolean = true
 )
