@@ -38,6 +38,7 @@ Maps can also be made on a PC, for example for areas that are too big for the ph
 | Lines with red edges | Difficult paths. A white middle means T3 on the hiking scale (demanding mountain hiking), a yellow middle T4 (alpine hiking), and a black middle T5, T6 or a via ferrata, a climbing route with steel cables. The middle also shows on your planned route. Volunteers enter these ratings in OpenStreetMap and many are missing, so a path without red edges can be dangerous too. Ice, damage and closures are not shown. Maps made with version 2.12 or older do not have these marks. |
 | Pink line | Your planned route. The legend of the map on the phone explains the other lines and symbols. |
 | Bar at the bottom | The scale: 50, 100, 200 or 500 m, depending on the zoom. The two larger ones leave out details such as buildings. |
+| Time at the top | The time of day. |
 | "Press again to close" | You pressed the lower button. The app only closes when you press it again within three seconds, so that one press by accident does no harm. |
 | "Waiting for GPS" | There is no current position. Outdoors it can take a few minutes. The map shows the last known place. |
 | "Waiting for phone" | The phone does not answer. Check that Bluetooth is on, that Garmin Connect is running, and that the phone app does not say "Stopped". The map that is already on the watch stays visible. A number in brackets is an error code that helps to find the cause. |
