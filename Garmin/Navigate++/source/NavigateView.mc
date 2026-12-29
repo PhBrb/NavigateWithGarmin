@@ -518,11 +518,12 @@ class NavigateView extends WatchUi.View {
             (dc.getHeight() / 2 - radius * Math.cos(reading)).toNumber());
     }
 
-    // A red triangle at the edge of the screen that points north. It is small enough to fit into the ring
-    // of the compass and to stay clear of the scale.
+    // A red triangle at the edge of the screen that points north. It is slim, because one with equal sides seems
+    // to point elsewhere when it is turned, and small enough to fit into the ring of the compass and
+    // to stay clear of the scale.
     private function drawNorth(dc as Dc) as Void {
         var tip = 3 - dc.getHeight() / 2;
-        drawShape(dc, [[0, tip], [10, tip + 20], [-10, tip + 20]] as Array<Array<Number>>,
+        drawShape(dc, [[0, tip], [8, tip + 23], [-8, tip + 23]] as Array<Array<Number>>,
             _northUp ? 0.0 : -_direction.shown, 0xFF0000);
     }
 
