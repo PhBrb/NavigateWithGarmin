@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import com.garmin.android.apps.connectiq.sample.comm.map.Tiles
 import kotlin.math.floor
+import kotlin.math.sqrt
 
 /** The part of the map a picture shows: its centre in tiles, and pixels per tile. */
 class Area(val x: Double, val y: Double, val scaleX: Double, val scaleY: Double, val width: Int, val height: Int) {
@@ -71,12 +72,13 @@ class MapPainter(private val density: Float) {
         val paint = if (kind in Tiles.SOLID) fill else line
         paint.color = if (edge) OPAQUE or edgeColor(kind)!! else color(kind)
         val metres = Tiles.ROAD_WIDTHS[kind]
+        val shrink = if (sample) 1f else lineScale(kind, density / pixelsPerMetre)
         paint.strokeWidth = when {
             paint === fill -> 1f
-            metres == null || sample -> width(kind) * density
-            else -> maxOf(width(kind) * density / 3, metres * pixelsPerMetre)
+            metres == null || sample -> width(kind) * density * shrink
+            else -> maxOf(width(kind) * density * shrink / 3, metres * pixelsPerMetre)
         }
-        if (edge) paint.strokeWidth += 2 * density
+        if (edge) paint.strokeWidth += 2 * density * shrink
         return paint
     }
 
@@ -249,7 +251,19 @@ class MapPainter(private val density: Float) {
             else -> 0xB0A8B8  // power line, other
         }
 
-        /** In dp. */
+        private const val FULL_WIDTH_METRES_PER_DP = 2f
+        private const val MIN_ROUTE_SCALE = 0.6f
+
+        /**
+         * How much thinner lines without a real width get when zoomed out. They shrink slower than the map,
+         * so that they stay visible, and the planned route always stands out.
+         */
+        internal fun lineScale(kind: Int, metresPerDp: Float): Float {
+            val scale = sqrt(FULL_WIDTH_METRES_PER_DP / metresPerDp).coerceAtMost(1f)
+            return if (kind == Tiles.ROUTE) maxOf(scale, MIN_ROUTE_SCALE) else scale
+        }
+
+        /** In dp, before [lineScale]. */
         private fun width(kind: Int) = when (kind) {
             1 -> 4.5f
             5, 6, 17, 18, 19, 20 -> 4.5f // at least a third of it

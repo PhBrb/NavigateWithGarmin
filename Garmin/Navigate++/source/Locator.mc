@@ -100,7 +100,8 @@ class Locator {
         }
     }
 
-    private function switchGps(on as Boolean) as Void {
+    private function switchGps(wanted as Boolean) as Void {
+        var on = wanted && Switches.isOn(Switches.GPS);
         if (on != _gpsOn) {
             _gpsOn = on;
             _watch = null;

@@ -13,6 +13,7 @@ import com.garmin.android.apps.connectiq.sample.comm.map.MapFile
 import com.garmin.android.apps.connectiq.sample.comm.map.Tiles
 import com.garmin.android.apps.connectiq.sample.comm.route.Route
 import com.garmin.android.apps.connectiq.sample.comm.route.RouteProgress
+import com.garmin.android.apps.connectiq.sample.comm.view.MapPainter
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -244,6 +245,16 @@ class MapAndRouteTest {
     }
 
     @Test
+    fun `there are styles for all options`() {
+        val both = listOf(false, true)
+        for (source in PositionSource.values()) for (north in both) for (roads in both) for (reopen in both) {
+            val options = WatchOptions(source, north, roads, reopen)
+            Protocol.dataId(1, options)
+            for (inMetres in both) assertTrue(WatchStyles.bytes(inMetres, options).isNotEmpty())
+        }
+    }
+
+    @Test
     fun olderWatchAppGetsNoStylesAndNoBuildings() {
         val request = Protocol.parseRequest(listOf("q", 1, 0, 1, 10, 20))!!
         val tile = byteArrayOf(14, 3, 0, 0, 0, 0, 1, 1, 3, 2, 0, 0, 9, 9)
@@ -315,6 +326,8 @@ class MapAndRouteTest {
         fun report(vararg run: Int) = log.onRequest(request.copy(lastRun = run.toList()), false, "screen on")
         report(2, 1500, 60, 3, 0)
         assertTrue(log.lastRun()!!.matches(Regex("Watch app closed by the watch on \\d+ [A-Z][a-z]+ ..:.. after 25 min, screen off, compass on")))
+        report(2, 1500, 60, 1 + 8 + 8 * 64 + (3 shl 24), 0)
+        assertTrue(log.lastRun()!!.endsWith("after 25 min, screen off, switched off: GPS of the watch + pulse, recorded as indoor walking"))
         report(1, 65, 60, 0, 2)
         assertTrue(log.lastRun()!!.endsWith("after 1 min, swipes to the right: 2"))
         report(0, 0, 60, 0, 0)
@@ -322,8 +335,8 @@ class MapAndRouteTest {
         log.onRequest(request.copy(lastRun = listOf(0, 1300, 90, 1, 0), runDetails = listOf(45, 200, 4, 61, 310)), false, "screen on")
         assertTrue(log.lastRun()!!.endsWith("after 21 min, screen off, last pulse 45 s before, screen changed 200 s before, " +
             "GPS quality 4 of 4, battery 61 %, memory 310 kB"))
-        assertEquals(4, log.text().lines().indexOfFirst { it.startsWith("time,") })
-        assertEquals(4, saved.size)
+        assertEquals(5, log.text().lines().indexOfFirst { it.startsWith("time,") })
+        assertEquals(5, saved.size)
         assertEquals(saved.last(), LoadLog({ 0L }, savedRuns = saved).lastRun())
         log.clear()
         assertTrue(saved.isEmpty())
@@ -379,5 +392,15 @@ class MapAndRouteTest {
         assertTrue(minutesOff(52.52, 13.405, 1734778800, 1734792840) <= 2)
         assertTrue(minutesOff(-0.18, -78.47, 1710954000, 1710977100) <= 2)
         assertNull(Sunset.of(1718967600000, 69.65, 18.96))
+    }
+
+    @Test
+    fun linesGetThinnerWhenZoomedOut() {
+        val path = 3
+        assertEquals(1f, MapPainter.lineScale(path, 0.3f), 0f)
+        assertEquals(1f, MapPainter.lineScale(path, 2f), 0f)
+        assertEquals(0.5f, MapPainter.lineScale(path, 8f), 0.001f)
+        assertTrue(MapPainter.lineScale(path, 16f) < MapPainter.lineScale(path, 8f))
+        assertTrue(MapPainter.lineScale(Tiles.ROUTE, 16f) > MapPainter.lineScale(path, 16f))
     }
 }

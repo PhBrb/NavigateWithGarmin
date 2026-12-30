@@ -154,6 +154,7 @@ class MapActivity : AppCompatActivity() {
             dataId = state.dataId
             map.reload()
         }
+        map.turns = app.turnGuide.result?.turns.orEmpty()
         if (map.centre == null) {
             val start = state.route?.lines?.first()?.first()
             val box = state.maps.firstOrNull()?.box

@@ -8,6 +8,7 @@ import android.text.format.DateFormat
 import com.garmin.android.apps.connectiq.sample.comm.link.InfoPage
 import com.garmin.android.apps.connectiq.sample.comm.link.LoadLog
 import com.garmin.android.apps.connectiq.sample.comm.link.PositionSource
+import com.garmin.android.apps.connectiq.sample.comm.link.TurnGuide
 import com.garmin.android.apps.connectiq.sample.comm.link.WatchOptions
 import com.garmin.android.apps.connectiq.sample.comm.link.WayGuide
 import com.garmin.android.apps.connectiq.sample.comm.make.Downloads
@@ -39,6 +40,9 @@ class NavigateApp : Application() {
         }
     var serviceRunning = false
 
+    /** The service ended because the watch app was closed, and starts again when this app is opened. */
+    var stoppedByItself = false
+
     /** What came out of trying web requests, or null. Change it on the main thread. */
     var webTest: String? = null
         set(value) {
@@ -66,7 +70,8 @@ class NavigateApp : Application() {
         set(value) {
             field = value
             settings.edit().putString(SOURCE, value.source.name).putBoolean(COMPASS_NORTH, value.compassNorth)
-                .putBoolean(ROADS_FIRST, value.roadsFirst).apply()
+                .putBoolean(ROADS_FIRST, value.roadsFirst).putBoolean(REOPEN, value.reopen)
+                .putBoolean(TURNS, value.turns).apply()
             notifyChanged()
         }
 
@@ -74,13 +79,20 @@ class NavigateApp : Application() {
     var keepDownloads: Boolean
         get() = settings.getBoolean(KEEP_DOWNLOADS, true)
         set(value) = settings.edit().putBoolean(KEEP_DOWNLOADS, value).apply()
+
+    /** Whether the service ends some time after the watch app was closed. */
+    var stopAfterGoodbye: Boolean
+        get() = settings.getBoolean(STOP_AFTER_GOODBYE, true)
+        set(value) = settings.edit().putBoolean(STOP_AFTER_GOODBYE, value).apply()
     private val settings by lazy { getSharedPreferences("watch", MODE_PRIVATE) }
 
     val infoPage by lazy { InfoPage(settings, { DateFormat.getTimeFormat(this).format(Date(it)) }, wayGuide) }
 
-    /** Finding a way back may take seconds, and the map for the watch is more urgent. */
+    val turnGuide by lazy { TurnGuide(library::tile, { searches.execute(it) }) { main.post { notifyChanged() } } }
+
+    /** Finding a way back or the turns may take seconds, and the map for the watch is more urgent. */
     private val searches = Executors.newSingleThreadExecutor { task ->
-        Thread(task, "way back").apply {
+        Thread(task, "searches").apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY
         }
@@ -107,9 +119,13 @@ class NavigateApp : Application() {
         super.onCreate()
         val source = PositionSource.values().firstOrNull { it.name == settings.getString(SOURCE, null) }
         options = WatchOptions(source ?: PositionSource.WATCH, settings.getBoolean(COMPASS_NORTH, false),
-            settings.getBoolean(ROADS_FIRST, true))
+            settings.getBoolean(ROADS_FIRST, true), settings.getBoolean(REOPEN, true),
+            settings.getBoolean(TURNS, true))
         watchStatus = getString(R.string.watch_stopped)
-        library = Library(this) { main.post { notifyChanged() } }
+        library = Library(this) {
+            library.state.let { turnGuide.prepare(it.route, it.dataId) }
+            main.post { notifyChanged() }
+        }
         library.reload()
     }
 
@@ -128,6 +144,9 @@ class NavigateApp : Application() {
         const val RUNS = "runs"
         const val COMPASS_NORTH = "compass_north"
         const val ROADS_FIRST = "roads_first"
+        const val REOPEN = "reopen"
+        const val TURNS = "turns"
+        const val STOP_AFTER_GOODBYE = "stop_after_goodbye"
         const val KEEP_DOWNLOADS = "keep_downloads"
     }
 }

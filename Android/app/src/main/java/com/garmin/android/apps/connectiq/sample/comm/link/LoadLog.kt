@@ -62,7 +62,9 @@ class LoadLog(
         val end = SimpleDateFormat("d MMM HH:mm", Locale.ENGLISH).format(Date(time() - ago * 1000L))
         val conditions = listOfNotNull(
             "screen off".takeIf { flags and 1 != 0 }, "compass on".takeIf { flags and 2 != 0 },
-            "opened from a glance".takeIf { flags and 4 != 0 }, "swipes to the right: $swipes".takeIf { swipes > 0 }
+            "opened from a glance".takeIf { flags and 4 != 0 }, "swipes to the right: $swipes".takeIf { swipes > 0 },
+            SWITCHES.filterIndexed { i, _ -> flags shr (3 + i) and 1 != 0 }.takeIf { it.isNotEmpty() }?.joinToString(" + ", "switched off: "),
+            ACTIVITIES.getOrNull((flags shr 24 and 7) - 1)?.let { "recorded as $it" }
         ).plus(details?.let(::describe).orEmpty()).joinToString("") { ", $it" }
         val text = when (how) {
             0 -> if (ran == 0) "Watch app opened on $end crashed or lost power within a minute$conditions"
@@ -70,6 +72,12 @@ class LoadLog(
             1 -> "Watch app closed with the back button on $end after ${ran / 60} min$conditions"
             else -> "Watch app closed by the watch on $end after ${ran / 60} min$conditions"
         }
+        note(text)
+    }
+
+    /** Adds a line to what happened with the watch app. */
+    @Synchronized
+    fun note(text: String) {
         if (text == runs.lastOrNull()) return
         if (runs.size >= MAX_RUNS) runs.removeAt(0)
         runs += text
@@ -157,6 +165,15 @@ class LoadLog(
         private const val IGNORED = "ignored"
         private const val MAX_ENTRIES = 1500
         private const val MAX_RUNS = 20
+
+        /** The parts that can be switched off on the watch, see Switches.mc. */
+        private val SWITCHES = listOf(
+            "GPS of the watch", "web requests", "phone messages", "map picture", "turning", "compass", "pulse", "fast timer",
+            "saving", "black screen", "recording", "screen reading", "timer"
+        )
+
+        /** The types of the recorded activity, see Recording.mc. */
+        private val ACTIVITIES = listOf("hiking", "generic", "indoor walking", "meditation")
 
         /** So many tiles the watch asks for at most. */
         private const val WATCH_MAX = 12

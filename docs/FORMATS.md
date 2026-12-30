@@ -103,12 +103,49 @@ A single number after the pairs is the code of the last web request that failed,
 
 The first web request after the app was opened also has `e=how,ran,ago,flags,swipes`, which tells how the app ended
 before. how: 0 crashed, 1 back button, 2 closed by the watch. ran and ago are seconds, after a crash both are from the
-last full minute. flags: 1 screen off, 2 compass on, 4 opened from a glance. swipes counts swipes to the right.
+last full minute. flags: 1 screen off, 2 compass on, 4 opened from a glance, and from 8 on a bit for each part
+that was switched off for a test, in the order of `Switches.mc`. Bits 24 to 26 are
+1 plus the type of the recorded activity in the order of `Recording.mc`, or 0 without one. swipes counts swipes to the right.
 With it comes `d=pulse,screen,quality,battery,memory`: seconds since the last pulse (-1 for none) and since the screen
 went on or off, GPS quality 0 to 4, percent, and kB. Without a wrist there is no pulse.
 
+When the person closes the app with the back button, it says goodbye: a web request with `b=1`, or the message `["b"]`.
+Without it the phone app offers on the watch to open the app again, if the watch has gone quiet.
+
 `q=4,dataId,8,px,py,speed` asks for the lines of the info page. The answer is `["i",dataId,name,value,...]`
 with texts that the watch shows below its battery, up to five lines. speed is the average while walking in cm/s, or 0.
+
+### Turns
+
+After the tiles on the screen, the watch asks for the turns of the route, once for every dataId: `q=4,dataId,6,px,py,offset`.
+The answer is `["n",dataId,total,offset,bytes]` with a part of the bytes in Base64, from offset on. The watch asks for the
+next part until it has total bytes. total is -1 while the phone is still looking for the turns, and 0 if there are none.
+
+| Bytes | Meaning |
+|---|---|
+| 1 | version, 3 |
+| 2 | number of points n of the simplified route |
+| 8 | x and y of the first point (4 each), in 1/2048 of a tile |
+| 6 (n - 1) | for each further point the steps in x and y (2 each, signed), and the distance along the route in decimetres (2). 0 is a gap in the route |
+| the rest | the hints, see below |
+
+A hint is one turn, or several that are up to 30 m apart:
+
+| Bytes | Meaning |
+|---|---|
+| 4 | decimetres from the start of the route to the first turn |
+| 2 | decimetres from there to the last turn |
+| 1 | number of turns |
+| 1 | a bit for each turn, the lowest for the first: 1 for left, 0 for right. Where the route goes nearly straight on, this is the side on which it leaves the other path |
+| 1 | number of points p of the route in the picture |
+| 1 | number of other paths s in the picture |
+| 2 p | x and y of the points (1 each, signed), to the east and south. All are in a circle with the radius 115 around 0. The last one is the tip of the arrow |
+| 4 s | the start and the end of each other path, in the same way |
+
+The watch stores the bytes. It finds its place on the line by itself, so it announces turns without the phone, and
+after it was closed. The phone finds the turns in `Turns.kt`: it follows the route on the paths of the map, connected as for
+the way back, and takes the places where another path leaves them. A turn of less than 35 degrees only counts if
+another path goes in nearly the same direction. A turn that the line of the route itself does not make is left out.
 
 ### The way back to the route
 

@@ -90,7 +90,9 @@ class LocalServer(
         val fields = numbers(parameters, "q=") ?: return null
         val lastRun = numbers(parameters, "e=")?.filterNotNull()?.takeIf { it.size == 5 }
         val details = numbers(parameters, "d=")?.filterNotNull()?.takeIf { it.size == 5 }
-        return Protocol.parseRequest(listOf("q") + fields)?.copy(lastRun = lastRun, runDetails = details)
+        return Protocol.parseRequest(listOf("q") + fields)?.copy(
+            lastRun = lastRun, runDetails = details, goodbye = "b=1" in parameters
+        )
     }
 
     private fun numbers(parameters: List<String>, name: String) = parameters.firstOrNull { it.startsWith(name) }

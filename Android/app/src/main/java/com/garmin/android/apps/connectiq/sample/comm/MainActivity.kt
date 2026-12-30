@@ -30,6 +30,7 @@ import com.garmin.android.apps.connectiq.sample.comm.map.Library
 import com.garmin.android.apps.connectiq.sample.comm.route.RouteFiles
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
     private val app get() = application as NavigateApp
@@ -101,6 +102,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<TextView>(R.id.version).text = getString(R.string.version, versionOf(packageName))
         onClick(R.id.share_loads) { shareLoads() }
+        onClick(R.id.try_reopen) { WatchService.tryNotification(this) }
         onClick(R.id.web_test) { WatchService.testWeb(this) }
         onClick(R.id.clear_loads) {
             app.loadLog.clear()
@@ -114,6 +116,18 @@ class MainActivity : AppCompatActivity() {
         findViewById<CompoundButton>(R.id.roads_first).apply {
             isChecked = app.options.roadsFirst
             setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(roadsFirst = checked) }
+        }
+        findViewById<CompoundButton>(R.id.turns).apply {
+            isChecked = app.options.turns
+            setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(turns = checked) }
+        }
+        findViewById<CompoundButton>(R.id.reopen).apply {
+            isChecked = app.options.reopen
+            setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(reopen = checked) }
+        }
+        findViewById<CompoundButton>(R.id.stop_after_goodbye).apply {
+            isChecked = app.stopAfterGoodbye
+            setOnCheckedChangeListener { _, checked -> app.stopAfterGoodbye = checked }
         }
         val sources = findViewById<RadioGroup>(R.id.position_source)
         sources.check(SOURCES.getValue(app.options.source))
@@ -143,7 +157,7 @@ class MainActivity : AppCompatActivity() {
         app.addListener(refresh)
         app.library.reload()
         // After a restart in the background Android keeps the location from the service until the app is seen.
-        if (app.serviceRunning && app.options.source != PositionSource.WATCH) WatchService.start(this)
+        if (app.stoppedByItself || app.serviceRunning && app.options.source != PositionSource.WATCH) WatchService.start(this)
         show()
     }
 
@@ -252,6 +266,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         showRoutes(state)
+        findViewById<TextView>(R.id.turns_status).text = turnsStatus(state)
 
         val date = DateFormat.getDateInstance(DateFormat.MEDIUM)
         val lines = state.maps.map {
@@ -266,6 +281,15 @@ class MainActivity : AppCompatActivity() {
             Library.Folder.READY -> if (lines.isEmpty()) R.string.maps_empty else null
         }
         findViewById<TextView>(R.id.map_status).text = (lines + listOfNotNull(folder?.let(::getString))).joinToString("\n")
+    }
+
+    private fun turnsStatus(state: Library.State): String {
+        if (state.route == null) return getString(R.string.turns_no_route)
+        if (state.maps.isEmpty()) return getString(R.string.turns_no_map)
+        val found = app.turnGuide.result ?: return getString(R.string.turns_searching)
+        val percent = (found.followed * 100).roundToInt()
+        return getString(R.string.turns_found, found.turns.size) +
+            if (percent < 98) " " + getString(R.string.turns_partly, 100 - percent) else ""
     }
 
     private companion object {

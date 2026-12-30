@@ -50,7 +50,7 @@ class WayBack(
     /** One of [way] and [failure] is null. */
     class Result(val way: Way?, val failure: Failure?)
 
-    private class LimitReached : Exception()
+    internal class LimitReached : Exception()
 
     private var deadline = 0L
     private var hasDangers = false
@@ -148,7 +148,7 @@ class WayBack(
     }
 
     /** Metres to the east and south of the position. */
-    private class Scale(lat: Double, lon: Double) {
+    internal class Scale(lat: Double, lon: Double) {
         val origin = Tiles.project(lat, lon)
         val tileHeight = METRES_PER_DEGREE / Tiles.PER_DEGREE
         val tileWidth = tileHeight * cos(lat * PI / 180)
@@ -206,7 +206,7 @@ class WayBack(
     }
 
     /** Lines of the map in metres. A line is the points from its place in [starts] to the next one. */
-    private class Lines {
+    internal class Lines {
         val x = Doubles()
         val y = Doubles()
         val starts = ArrayList<Int>()
@@ -246,7 +246,7 @@ class WayBack(
         lines.y.add(scale.y((ty * Tiles.GRID + (shapes[at + 1].toInt() and 255)) / Tiles.GRID.toDouble()))
     }
 
-    private class Doubles {
+    internal class Doubles {
         var values = DoubleArray(1024)
         var size = 0
 
@@ -257,7 +257,7 @@ class WayBack(
         }
     }
 
-    private class Ints {
+    internal class Ints {
         var values = IntArray(1024)
         var size = 0
 
@@ -269,7 +269,7 @@ class WayBack(
     }
 
     /** The lines as nodes with connections. First everything adds its nodes to the segments, then [link] connects them. */
-    private class Network(lines: Lines, private val dangers: Lines, private val check: () -> Unit, private val maxNodes: Int) {
+    internal class Network(lines: Lines, private val dangers: Lines, private val check: () -> Unit, private val maxNodes: Int) {
         val x = Doubles()
         val y = Doubles()
 
@@ -521,6 +521,15 @@ class WayBack(
                 addEdge(before, to[s], factor[s])
             }
             for ((a, b) in gaps) addEdge(a, b, 1.0)
+        }
+
+        /** Calls [action] with every node that [node] is connected to, and what the way there costs. Only after [link]. */
+        fun forEachEdge(node: Int, action: (Int, Double) -> Unit) {
+            var edge = firstEdge[node]
+            while (edge >= 0) {
+                action(edgeTo[edge], edgeCost[edge])
+                edge = edgeNext[edge]
+            }
         }
 
         private fun addEdge(a: Int, b: Int, factor: Double) {

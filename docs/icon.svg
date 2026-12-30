@@ -1,0 +1,9 @@
+<!-- Source of the icons of both apps. Phones cut it to their own shape inside the middle 72 of 108 units. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <path d="M0,0H108V108H0Z" fill="#0B3D1E"/>
+  <path d="M0,0H108V34C94,30 86,44 70,46C52,48 40,40 26,48C16,54 8,56 0,54Z" fill="#1A6B38"/>
+  <path d="M0,92C20,84 38,94 58,88C78,82 88,68 108,72" fill="none" stroke="#4AA3FF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M48,112V56C48,35 76,49 76,33C76,22 65,22 65,-2" fill="none" stroke="#FF10A8" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M48,39L62.5,74L48,66.5L33.5,74Z" fill="none" stroke="#062412" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M48,39L62.5,74L48,66.5L33.5,74Z" fill="#FFFFFF"/>
+</svg>
