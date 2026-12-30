@@ -209,8 +209,8 @@ Then one entry for each class, below 128:
 
 After the styles, one byte says where the position comes from: 0 GPS of the watch, 1 of the phone, 2 both.
 
-Class 120 is not a class of shapes. If it has a symbol, the watch shows that at the edge of the screen, where its
-compass sees north.
+Class 120 is not a class of shapes. If it is there, the watch shows a white triangle at the edge of the screen,
+where its compass sees north. Its symbol is only for older watch apps, which draw that instead.
 
 A part of a symbol has a shape (1: 0 polygon, 1 line, 2 disc, 3 circle), colour (3), line width (1), number of
 points (1) and the points as signed x and y in pixels. A disc or circle has its centre and then a point whose x is

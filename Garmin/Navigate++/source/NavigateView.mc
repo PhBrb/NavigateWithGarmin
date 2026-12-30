@@ -298,7 +298,7 @@ class NavigateView extends WatchUi.View {
             return;         // back from the switches, only waiting for the goodbye
         }
         _link.resume();
-        setCompass(compassNorth() != null);
+        setCompass(showsCompass());
         _direction.onCompass(heading());
         _direction.jump();
         if (!Switches.isOn(Switches.FAST_TIMER)) {
@@ -411,7 +411,7 @@ class NavigateView extends WatchUi.View {
         if (!hasPosition()) {
             _direction.onPositionLost();
         }
-        setCompass(!_isScreenOff && compassNorth() != null);
+        setCompass(!_isScreenOff && showsCompass());
         _direction.onCompass(heading());
         if (_isScreenOff) {
             _direction.jump();
@@ -495,7 +495,7 @@ class NavigateView extends WatchUi.View {
 
     private function hasChanged() as Boolean {
         return _hasTurned
-            || (compassNorth() != null && _direction.reading != _shownReading)
+            || (showsCompass() && _direction.reading != _shownReading)
             || ((_x - _shownX) * scaleX()).abs() >= 1
             || ((_y - _shownY) * scaleY()).abs() >= 1
             || System.getClockTime().min != _shownMinute
@@ -568,12 +568,13 @@ class NavigateView extends WatchUi.View {
             } else if (_styles != null) {
                 drawScale(dc, _styles.scaleBar[_zoom]);
             }
-            drawNorth(dc);
         }
-        var ring = compassNorth();
-        var reading = _direction.reading;
-        if (ring != null && reading != null) {
-            drawCompassNorth(dc, ring, reading);
+        var reading = showsCompass() ? _direction.reading : null;
+        if (reading != null) {
+            drawCompassNorth(dc, reading);
+        }
+        if (_located && _renderer != null) {
+            drawNorth(dc, reading != null);
         }
         drawStatus(dc);
         drawNotice(dc);
@@ -606,25 +607,25 @@ class NavigateView extends WatchUi.View {
         }
     }
 
-    private function compassNorth() as Style? {
+    private function showsCompass() as Boolean {
         var styles = _styles;
-        return styles == null ? null : styles.compassNorth;
+        return styles != null && styles.showsCompass;
     }
 
-    // Where the compass alone sees north, whichever way the map is turned.
-    private function drawCompassNorth(dc as Dc, style as Style, reading as Float) as Void {
-        var radius = dc.getWidth() / 2 - 16;
-        style.draw(dc, (dc.getWidth() / 2 - radius * Math.sin(reading)).toNumber(),
-            (dc.getHeight() / 2 - radius * Math.cos(reading)).toNumber());
+    // A white triangle that points where the compass alone sees north, whichever way the map is turned.
+    // When both agree, the red one lies inside it. It ends above the clock.
+    private function drawCompassNorth(dc as Dc, reading as Float) as Void {
+        var tip = 1 - dc.getHeight() / 2;
+        drawShape(dc, [[0, tip], [12, tip + 28], [-12, tip + 28]] as Array<Array<Number>>, -reading, 0xFFFFFF);
     }
 
     // A red triangle at the edge of the screen that points north. It is slim, because one with equal sides seems
-    // to point elsewhere when it is turned, and small enough to fit into the ring of the compass and
-    // to stay clear of the scale.
-    private function drawNorth(dc as Dc) as Void {
-        var tip = 3 - dc.getHeight() / 2;
-        drawShape(dc, [[0, tip], [8, tip + 23], [-8, tip + 23]] as Array<Array<Number>>,
-            _northUp ? 0.0 : -_direction.shown, 0xFF0000);
+    // to point elsewhere when it is turned. The smaller one fits into the white triangle of the compass.
+    private function drawNorth(dc as Dc, isSmall as Boolean) as Void {
+        var middle = dc.getHeight() / 2;
+        var shape = isSmall ? [[0, 8 - middle], [6, 26 - middle], [-6, 26 - middle]]
+            : [[0, 3 - middle], [8, 26 - middle], [-8, 26 - middle]];
+        drawShape(dc, shape as Array<Array<Number>>, _northUp ? 0.0 : -_direction.shown, 0xFF0000);
     }
 
     private function drawScale(dc as Dc, metres as Number) as Void {
