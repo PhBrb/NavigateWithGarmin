@@ -108,6 +108,9 @@ class StyleSheet {
     // Which GPS to use, see Locator.
     var positionSource as Number = 0;
 
+    // Whether the map must not turn by the compass, see Direction.
+    var ignoresCompass as Boolean = false;
+
     // For each layer, first to last, the style of every class or null.
     var layers as Array<Array<Style?>> = [] as Array<Array<Style?>>;
 
@@ -171,6 +174,9 @@ class StyleSheet {
         }
         if (reader.hasMore()) {
             positionSource = reader.byte();
+        }
+        if (reader.hasMore()) {
+            ignoresCompass = (reader.byte() & 1) != 0;
         }
     }
 }

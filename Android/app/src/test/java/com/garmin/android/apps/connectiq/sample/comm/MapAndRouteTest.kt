@@ -239,7 +239,7 @@ class MapAndRouteTest {
             pos += 9
             repeat(parts) { pos += 6 + 2 * bytes[pos + 5] }
         }
-        assertEquals("the position source comes last", bytes.size, pos + 1)
+        assertEquals("the position source and the flags come last", bytes.size, pos + 2)
         assertEquals(((1..27) + (64..74) + WatchStyles.LABEL + listOfNotNull(extra)).toSet(), kinds.toSet())
         return kinds.toSet()
     }
@@ -270,7 +270,8 @@ class MapAndRouteTest {
             Protocol.answer(99, Protocol.parseRequest(listOf("q", version, 0, 0, -1, -1))!!, { _, _ -> ByteArray(0) }, encode, phone)[2]
         assertEquals(encode(WatchStyles.bytes(options = phone)), styles(4))
         assertEquals(encode(WatchStyles.bytes()), styles(3))
-        assertEquals(1, WatchStyles.bytes(options = phone).last().toInt())
+        assertEquals(1, WatchStyles.bytes(options = phone).let { it[it.size - 2] }.toInt())
+        assertEquals(listOf(0, 1), listOf(false, true).map { WatchStyles.bytes(options = WatchOptions(ignoreCompass = it)).last().toInt() })
         assertEquals(listOf("p", 1, 2), Protocol.positionMessage(listOf(1, 2)))
 
         LocalServer(0, { if (Protocol.canUsePhonePosition(it)) listOf(518010000, 106010000, 5, 12, -1, 3) else null }) { listOf("t", 99, 0) }.use { server ->

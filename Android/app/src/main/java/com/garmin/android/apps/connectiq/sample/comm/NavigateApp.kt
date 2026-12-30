@@ -71,7 +71,7 @@ class NavigateApp : Application() {
             field = value
             settings.edit().putString(SOURCE, value.source.name).putBoolean(COMPASS_NORTH, value.compassNorth)
                 .putBoolean(ROADS_FIRST, value.roadsFirst).putBoolean(REOPEN, value.reopen)
-                .putBoolean(TURNS, value.turns).apply()
+                .putBoolean(TURNS, value.turns).putBoolean(IGNORE_COMPASS, value.ignoreCompass).apply()
             notifyChanged()
         }
 
@@ -120,7 +120,7 @@ class NavigateApp : Application() {
         val source = PositionSource.values().firstOrNull { it.name == settings.getString(SOURCE, null) }
         options = WatchOptions(source ?: PositionSource.WATCH, settings.getBoolean(COMPASS_NORTH, false),
             settings.getBoolean(ROADS_FIRST, true), settings.getBoolean(REOPEN, true),
-            settings.getBoolean(TURNS, true))
+            settings.getBoolean(TURNS, true), settings.getBoolean(IGNORE_COMPASS, false))
         watchStatus = getString(R.string.watch_stopped)
         library = Library(this) {
             library.state.let { turnGuide.prepare(it.route, it.dataId) }
@@ -146,6 +146,7 @@ class NavigateApp : Application() {
         const val ROADS_FIRST = "roads_first"
         const val REOPEN = "reopen"
         const val TURNS = "turns"
+        const val IGNORE_COMPASS = "ignore_compass"
         const val STOP_AFTER_GOODBYE = "stop_after_goodbye"
         const val KEEP_DOWNLOADS = "keep_downloads"
     }

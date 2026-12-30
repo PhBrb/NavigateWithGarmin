@@ -209,6 +209,7 @@ Then one entry for each class, below 128:
 | 1 | number of parts of the symbol |
 
 After the styles, one byte says where the position comes from: 0 GPS of the watch, 1 of the phone, 2 both.
+Then one byte has flags: 1 if the map must not turn by the compass of the watch. Older phone apps do not send it.
 
 Class 120 is not a class of shapes. If it has a symbol, the watch shows that at the edge of the screen, where its
 compass sees north.

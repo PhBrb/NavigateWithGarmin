@@ -109,6 +109,10 @@ class MainActivity : AppCompatActivity() {
             show()
         }
 
+        findViewById<CompoundButton>(R.id.ignore_compass).apply {
+            isChecked = app.options.ignoreCompass
+            setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(ignoreCompass = checked) }
+        }
         findViewById<CompoundButton>(R.id.compass_north).apply {
             isChecked = app.options.compassNorth
             setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(compassNorth = checked) }

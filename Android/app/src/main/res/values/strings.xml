@@ -55,7 +55,7 @@
         <item>Swipe to the right to see the time, the battery of the watch, the distance left on your route from the point on it that is closest to you, the distance travelled along the route, the time of arrival, and the sunset. The arrival uses your average speed over the last 20 seconds of walking. Swipe to the left or press the lower button to go back to the map. Grey values are old, because this phone did not answer.</item>
         <item>Press the lower button twice within three seconds while you see the map. After the first press the watch shows \"Press again to close\". The watch remembers the last place, the zoom and the map around you.</item>
         <item>This is not possible. Your position is always in the middle. To look at other places, use \"Show map on this phone\".</item>
-        <item>This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points, or stays as it was if the compass gives nothing new. Green means that the position is current. Grey means that it is old or missing.</item>
+        <item>This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points, or stays as it was if the compass gives nothing new or you have chosen to ignore it. Green means that the position is current. Grey means that it is old or missing.</item>
         <item>It points north on the map.</item>
         <item>North according to the compass of the watch. It is only there if you switch it on under \"Debug\" in this app. If the triangle is inside the ring, both agree.</item>
         <item>The way from you back to the route. When you are more than 100 m away from the route, the watch vibrates and asks if it should show one. Press the upper button for yes or the lower one for no, or tap the answer. After a no, it asks again only once you have been back on the route. To get a way without being asked, or to remove it, swipe to the right and press the upper button. The way follows the roads and paths of the map, but the map does not know which of them are private, closed or on a bridge, so look before you follow it. It starts with a straight line to the nearest path, which may cross steep ground. It never uses paths rated T5 or T6 or via ferratas, uses T4 only if there is hardly another way and then says so, and avoids T3 a little. Paths without a rating count as normal ones.</item>
@@ -191,6 +191,9 @@
     <string name="phone_gps_rough">GPS of this phone: on, still searching. Until then the watch gets a rough position from Wi-Fi and mobile networks, accurate to about %1$d m.</string>
     <string name="phone_gps_working">GPS of this phone: on, accurate to about %1$d m. The watch gets this position.</string>
     <string name="section_loading">Loading the map on the watch</string>
+    <string name="section_direction">Direction of the map on the watch</string>
+    <string name="ignore_compass">Ignore the compass of the watch</string>
+    <string name="ignore_compass_info">The map only turns by your walking direction. When you stand still, it stays as it was. After opening the watch app, north is up until you walk.</string>
     <string name="roads_first">Send roads and paths first by message</string>
     <string name="roads_first_info">The four map tiles around you appear on the watch with only the route, roads and paths, and get everything else right after. This is only for messages, which are slow. Web requests bring whole tiles at once.</string>
     <string name="section_turns">Turns</string>

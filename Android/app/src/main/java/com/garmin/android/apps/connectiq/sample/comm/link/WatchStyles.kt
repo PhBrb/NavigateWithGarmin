@@ -104,6 +104,7 @@ private class StyleTable(private val inMetres: Boolean, options: WatchOptions) {
         out.write(styles.size)
         styles.forEach(out::write)
         out.write(options.source.ordinal)
+        out.write(if (options.ignoreCompass) 1 else 0) // older watch apps do not read this far
         bytes = out.toByteArray()
     }
 

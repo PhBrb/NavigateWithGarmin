@@ -17,5 +17,8 @@ data class WatchOptions(
     val reopen: Boolean = true,
 
     /** Whether the watch announces the turns of the route, see [TurnGuide]. This is no part of the styles. */
-    val turns: Boolean = true
+    val turns: Boolean = true,
+
+    /** Whether the map on the watch only turns by the walking direction, never by the compass of the watch. */
+    val ignoreCompass: Boolean = false
 )

@@ -15,14 +15,14 @@ class Direction {
     private const START_TURN = 0.14;        // radians, about 8 degrees; smaller changes are mostly noise
     private const STOP_TURN = 0.035;        // about 2 degrees
     private const COMPASS_WEIGHT = 0.3;     // of a new reading, the rest is the average so far
-    private const COURSE_WEIGHT = 0.6;
+    private const COURSE_WEIGHT = 0.8;
     private const COMPASS_STUCK_MS = 3000;
-    private const TURN_PER_TICK = 0.4;      // part of the remaining turn, so that the map swings gently
+    private const TURN_PER_TICK = 0.5;      // part of the remaining turn, so that the map swings gently
 
-    private const WAY = 10.0;               // metres, long enough to tell a direction from inexact positions
+    private const WAY = 8.0;                // metres, long enough to tell a direction from inexact positions
     private const WAY_MS = 12000;           // in which a walker gets that far
     private const DISAGREE_ANGLE = 1.05;    // 60 degrees
-    private const DISAGREE_MS = 8000;       // longer than it takes to go around a corner
+    private const DISAGREE_MS = 5000;       // longer than it takes to go around a corner
 
     // The latest positions, oldest first: time, x and y in tiles.
     private var _trail as Array<[Number, Double, Double]> = [] as Array<[Number, Double, Double]>;
@@ -35,6 +35,10 @@ class Direction {
     private var _compassTime as Number = 0; // when the reading changed
     private var _isTurning as Boolean = false;
 
+    // Without the compass, the map stays as it is while standing.
+    var ignoresCompass as Boolean = false;
+    private var _wasFast as Boolean = false;
+
     // The latest reading of the compass, not smoothed, for checking it.
     var reading as Float?;
 
@@ -45,6 +49,7 @@ class Direction {
         _trail = [] as Array<[Number, Double, Double]>;
         _disagreesSince = null;
         _isWalking = false;
+        _wasFast = false;
     }
 
     // The position is in tiles, which are tileWidth metres wide.
@@ -60,7 +65,14 @@ class Direction {
             _isWalking = false;
             return;
         }
-        if (speed >= WALKING) {
+        // Garmin says that standing still, the course may come from the compass. So the first one after a stop
+        // does not count.
+        var isFirst = ignoresCompass && !_isWalking && !_wasFast;
+        _wasFast = speed >= WALKING;
+        if (_wasFast && isFirst) {
+            return;
+        }
+        if (_wasFast) {
             _course = _isWalking ? mix(_course, course, COURSE_WEIGHT) : course;
             _isWalking = true;
             _slowSince = null;
@@ -119,7 +131,7 @@ class Direction {
     }
 
     private function target() as Float? {
-        return _isWalking && _course != null ? _course : _compass;
+        return (_isWalking && _course != null) || ignoresCompass ? _course : _compass;
     }
 
     // Moves the shown direction on. Returns true when it has changed.

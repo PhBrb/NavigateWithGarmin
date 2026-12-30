@@ -338,6 +338,9 @@ class NavigateView extends WatchUi.View {
     }
 
     private function heading() as Float? {
+        if (_direction.ignoresCompass && !_compassOn) {
+            return null;        // not even needed to show the compass itself
+        }
         return Switches.isOn(Switches.COMPASS) ? Sensor.getInfo().heading : null;
     }
 
@@ -423,6 +426,7 @@ class NavigateView extends WatchUi.View {
             }
             _styles = styles;
             locator.setSource(styles.positionSource);
+            _direction.ignoresCompass = styles.ignoresCompass;
             _redraw = true;
         }
     }
