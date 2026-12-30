@@ -568,13 +568,11 @@ class NavigateView extends WatchUi.View {
             } else if (_styles != null) {
                 drawScale(dc, _styles.scaleBar[_zoom]);
             }
+            drawNorth(dc);
         }
-        var reading = showsCompass() ? _direction.reading : null;
-        if (reading != null) {
-            drawCompassNorth(dc, reading);
-        }
-        if (_located && _renderer != null) {
-            drawNorth(dc, reading);
+        var reading = _direction.reading;
+        if (showsCompass() && reading != null) {
+            drawCompassNorth(dc, reading);      // on top of the triangle, whose corners stay visible
         }
         drawStatus(dc);
         drawNotice(dc);
@@ -612,23 +610,19 @@ class NavigateView extends WatchUi.View {
         return styles != null && styles.showsCompass;
     }
 
-    // A red diamond where the compass alone sees north, whichever way the map is turned. It is hollow, so that
-    // the red triangle can be seen inside it when both agree. It ends above the clock.
+    // A red diamond where the compass alone sees north, whichever way the map is turned. It is the triangle of
+    // drawNorth and its mirror image, but smaller, so that it ends above the clock.
     private function drawCompassNorth(dc as Dc, reading as Float) as Void {
         var y = 15 - dc.getHeight() / 2;
-        drawShape(dc, [[0, y - 14], [14, y], [0, y + 14], [-14, y]] as Array<Array<Number>>, -reading, 0xFF0000);
-        drawShape(dc, [[0, y - 8], [8, y], [0, y + 8], [-8, y]] as Array<Array<Number>>, -reading, 0x000000);
+        drawShape(dc, [[0, y - 14], [6, y], [0, y + 14], [-6, y]] as Array<Array<Number>>, -reading, 0xFF0000);
     }
 
     // A red triangle at the edge of the screen that points north. It is slim, because one with equal sides seems
-    // to point elsewhere when it is turned. It gets smaller where it would cover the diamond of the compass.
-    private function drawNorth(dc as Dc, reading as Float?) as Void {
-        var angle = _northUp ? 0.0 : -_direction.shown;
-        var middle = dc.getHeight() / 2;
-        var shape = reading != null && Math.cos(angle + reading) > 0.985      // 10 degrees
-            ? [[0, 5 - middle], [6, 20 - middle], [-6, 20 - middle]]
-            : [[0, 3 - middle], [8, 26 - middle], [-8, 26 - middle]];
-        drawShape(dc, shape as Array<Array<Number>>, angle, 0xFF0000);
+    // to point elsewhere when it is turned.
+    private function drawNorth(dc as Dc) as Void {
+        var tip = 3 - dc.getHeight() / 2;
+        drawShape(dc, [[0, tip], [8, tip + 23], [-8, tip + 23]] as Array<Array<Number>>,
+            _northUp ? 0.0 : -_direction.shown, 0xFF0000);
     }
 
     private function drawScale(dc as Dc, metres as Number) as Void {
