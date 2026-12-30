@@ -25,10 +25,10 @@ class Turns {
     private const HINT = 10;                // bytes of a hint before its points
 
     // The picture of a hint, in pixels.
-    private const SMALL = 34;
-    private const LARGE = 40;               // for several turns
-    private const HEAD = 13;
-    private const BOTTOM = 79;              // percent of the height
+    private const SMALL = 39;
+    private const LARGE = 45;               // for several turns
+    private const HEAD = 15;
+    private const BOTTOM = 82;              // percent of the height
     private const SIZE = 115.0;             // of the points, see HintPicture.kt
     private const MAX_PARTS = 8;            // of a vibration, the watch allows no more
 
@@ -487,7 +487,7 @@ class Turns {
         var offset = _offsets[_next];
         var radius = _data[offset + 6] > 1 ? LARGE : SMALL;
         var width = dc.getWidth();
-        var font = Graphics.FONT_TINY;
+        var font = Graphics.FONT_SMALL;
         var y = BOTTOM * dc.getHeight() / 100 - radius;
         var textWidth = dc.getTextWidthInPixels(text, font);
         var left = (width - textWidth - 2 * radius - 14) / 2;

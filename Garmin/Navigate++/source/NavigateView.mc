@@ -659,11 +659,11 @@ class NavigateView extends WatchUi.View {
     private function drawStatus(dc as Dc) as Void {
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         if (Switches.isOn(Switches.TIMER)) {        // without it the time would stand still
-            dc.drawText(dc.getWidth() / 2, 30, Graphics.FONT_TINY, _shownTime, Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(dc.getWidth() / 2, 30, Graphics.FONT_SMALL, _shownTime, Graphics.TEXT_JUSTIFY_CENTER);
         }
         var text = _shownStatus;
         if (text != null) {
-            dc.drawText(dc.getWidth() / 2, 30 + dc.getFontHeight(Graphics.FONT_TINY), Graphics.FONT_XTINY, text,
+            dc.drawText(dc.getWidth() / 2, 30 + dc.getFontHeight(Graphics.FONT_SMALL), Graphics.FONT_XTINY, text,
                 Graphics.TEXT_JUSTIFY_CENTER);
         }
     }
