@@ -574,7 +574,7 @@ class NavigateView extends WatchUi.View {
             drawCompassNorth(dc, reading);
         }
         if (_located && _renderer != null) {
-            drawNorth(dc, reading != null);
+            drawNorth(dc, reading);
         }
         drawStatus(dc);
         drawNotice(dc);
@@ -612,20 +612,23 @@ class NavigateView extends WatchUi.View {
         return styles != null && styles.showsCompass;
     }
 
-    // A white triangle that points where the compass alone sees north, whichever way the map is turned.
-    // When both agree, the red one lies inside it. It ends above the clock.
+    // A red diamond where the compass alone sees north, whichever way the map is turned. It is hollow, so that
+    // the red triangle can be seen inside it when both agree. It ends above the clock.
     private function drawCompassNorth(dc as Dc, reading as Float) as Void {
-        var tip = 1 - dc.getHeight() / 2;
-        drawShape(dc, [[0, tip], [12, tip + 28], [-12, tip + 28]] as Array<Array<Number>>, -reading, 0xFFFFFF);
+        var y = 15 - dc.getHeight() / 2;
+        drawShape(dc, [[0, y - 14], [14, y], [0, y + 14], [-14, y]] as Array<Array<Number>>, -reading, 0xFF0000);
+        drawShape(dc, [[0, y - 8], [8, y], [0, y + 8], [-8, y]] as Array<Array<Number>>, -reading, 0x000000);
     }
 
     // A red triangle at the edge of the screen that points north. It is slim, because one with equal sides seems
-    // to point elsewhere when it is turned. The smaller one fits into the white triangle of the compass.
-    private function drawNorth(dc as Dc, isSmall as Boolean) as Void {
+    // to point elsewhere when it is turned. It gets smaller where it would cover the diamond of the compass.
+    private function drawNorth(dc as Dc, reading as Float?) as Void {
+        var angle = _northUp ? 0.0 : -_direction.shown;
         var middle = dc.getHeight() / 2;
-        var shape = isSmall ? [[0, 8 - middle], [6, 26 - middle], [-6, 26 - middle]]
+        var shape = reading != null && Math.cos(angle + reading) > 0.985      // 10 degrees
+            ? [[0, 5 - middle], [6, 20 - middle], [-6, 20 - middle]]
             : [[0, 3 - middle], [8, 26 - middle], [-8, 26 - middle]];
-        drawShape(dc, shape as Array<Array<Number>>, _northUp ? 0.0 : -_direction.shown, 0xFF0000);
+        drawShape(dc, shape as Array<Array<Number>>, angle, 0xFF0000);
     }
 
     private function drawScale(dc as Dc, metres as Number) as Void {
