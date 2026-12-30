@@ -31,6 +31,9 @@ module LastRun {
     var _screenTime as Number = 0;          // when the screen went on or off
     var _screenOff as Boolean = false;
     var _quality as Number = 0;             // of the position
+    var _hadPulse as Boolean = false;
+    var _notifications as Number = -1;
+    var _hadPhone as Boolean = false;
 
     // Returns how the run before ended as two texts, or null. The first is "how,seconds it ran,seconds since
     // then,flags,swipes", the second has the numbers of details(). After a crash nobody noted the end, so this
@@ -66,6 +69,19 @@ module LastRun {
         var pulse = Switches.isOn(Switches.PULSE) ? Activity.getActivityInfo().currentHeartRate : null;
         if (pulse != null && pulse > 0) {
             _pulseTime = now;
+        }
+        if ((pulse != null && pulse > 0) != _hadPulse) {
+            _hadPulse = !_hadPulse;
+            Steps.event(_hadPulse ? "Pulse found" : "Pulse lost");
+        }
+        var settings = System.getDeviceSettings();
+        if (settings.notificationCount != _notifications) {
+            _notifications = settings.notificationCount;
+            Steps.event("Notifications: " + _notifications);
+        }
+        if (settings.phoneConnected != _hadPhone) {
+            _hadPhone = settings.phoneConnected;
+            Steps.event(_hadPhone ? "Phone connected" : "Phone lost");
         }
         if (screenOff != _screenOff) {
             _screenOff = screenOff;

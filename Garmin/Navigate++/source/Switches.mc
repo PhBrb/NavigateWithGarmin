@@ -48,6 +48,8 @@ module Switches {
         var menu = new WatchUi.Menu2({ :title => "Switch off" });
         menu.addItem(new WatchUi.MenuItem("Activity type", activityName(isOn(RECORDING) ? Recording.type : Recording.TYPES.size()),
             Recording.TYPE_KEY, null));
+        menu.addItem(new WatchUi.MenuItem("Step log", Steps.MODES[Steps.mode], Steps.MODE_KEY, null));
+        menu.addItem(new WatchUi.MenuItem("Last steps", "before the watch closed the app", Steps.LAST_KEY, null));
         for (var i = 0; i < NAMES.size(); i++) {
             if (i != RECORDING) {
                 menu.addItem(new WatchUi.ToggleMenuItem(NAMES[i], null, i, isOn(i), null));
@@ -88,6 +90,14 @@ class SwitchesDelegate extends WatchUi.Menu2InputDelegate {
             }
             item.setSubLabel(Switches.activityName(choice));
             WatchUi.requestUpdate();
+        } else if (Steps.MODE_KEY.equals(part)) {       // needs no new start
+            Steps.mode = (Steps.mode + 1) % Steps.MODES.size();
+            Application.Storage.setValue(Steps.MODE_KEY, Steps.mode);
+            Application.Storage.deleteValue(Steps.LIVE_KEY);
+            item.setSubLabel(Steps.MODES[Steps.mode]);
+            WatchUi.requestUpdate();
+        } else if (Steps.LAST_KEY.equals(part)) {
+            Steps.show();
         }
     }
 

@@ -105,7 +105,7 @@ class Locator {
         if (on != _gpsOn) {
             _gpsOn = on;
             _watch = null;
-            System.println("GPS " + (on ? "on" : "off"));
+            Steps.event("GPS " + (on ? "on" : "off"));
             Position.enableLocationEvents(on ? Position.LOCATION_CONTINUOUS : Position.LOCATION_DISABLE, method(:onPosition));
         }
     }

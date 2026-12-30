@@ -38,6 +38,7 @@ class PhoneLink {
 
     // How the app ended before, for the phone's log, until the phone has it. Only goes by web request.
     var lastRun as Array<String>?;
+    private var _webStep as Array?;
 
     // The lines that the phone adds to the info page, names and values in turn. It may send any number.
     var infoLines as Array<String> = [] as Array<String>;
@@ -218,6 +219,7 @@ class PhoneLink {
         if (_useWeb) {
             askByWeb(numbers);
         } else {
+            Steps.did("Asking by message");
             var message = ["q"] as Array<Communications.TransmitType>;
             message.addAll(numbers);
             Communications.transmit(message, null, new SendListener(method(:onSendFailed)));
@@ -234,7 +236,11 @@ class PhoneLink {
         if (report != null) {
             parameters["e"] = report[0];
             parameters["d"] = report[1];
+            if (report.size() > 2) {
+                parameters["s"] = report[2];
+            }
         }
+        _webStep = Steps.begin("Asking by web");
         Communications.makeWebRequest(URL, parameters, {
             :method => Communications.HTTP_REQUEST_METHOD_GET,
             :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
@@ -369,8 +375,13 @@ class PhoneLink {
 
     private function onFailure(code as Number) as Void {
         System.println("No answer: " + code + (_useWeb || _isProbing ? " web" : " message"));
+        Steps.did("No answer, " + code);
         if (_useWeb || _isProbing) {
             _webError = code;
+            var report = lastRun;
+            if (report != null && report.size() > 2) {
+                lastRun = report.slice(0, 2);       // in case the long text was the reason
+            }
         }
         if (_isProbing) {               // messages still work
             _isProbing = false;
@@ -410,6 +421,7 @@ class PhoneLink {
     }
 
     function onWeb(code as Number, data as Dictionary or String or PersistedContent.Iterator or Null) as Void {
+        Steps.finish(_webStep);
         if (code == 200 && data instanceof Dictionary && data["m"] instanceof Array) {
             if (!_useWeb) {
                 System.println("Back to web requests");
@@ -449,12 +461,14 @@ class PhoneLink {
     }
 
     private function receive(data as Array) as Void {
+        var step = Steps.begin("Reading an answer");
         try {
             read(data);
         } catch (e) {
             // A damaged message is as good as a lost one.
             System.println("Ignored message: " + e.getErrorMessage());
         }
+        Steps.finish(step);
     }
 
     private function read(data as Array) as Void {

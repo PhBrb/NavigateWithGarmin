@@ -41,6 +41,8 @@ object Protocol {
         val runDetails: List<Int>? = null,
         /** How the watch app ended before: how, seconds it ran, seconds since then, flags, swipes to the right. */
         val lastRun: List<Int>? = null,
+        /** Goes with [lastRun]: what the watch app did and noticed right before, the newest first. */
+        val lastSteps: List<String>? = null,
         val speedCm: Int? = null,
         /** What the person has chosen about the way back, see [WayGuide.onAnswer]. */
         val wayAnswer: Int? = null,

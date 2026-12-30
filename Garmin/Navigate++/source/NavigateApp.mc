@@ -14,9 +14,24 @@ class NavigateApp extends Application.AppBase {
         Switches.load();
         Recording.load();
         _lastRun = LastRun.begin(state != null && (state[:launchedFromGlance] as Boolean?) == true);
+        var steps = Steps.load();
+        if (steps != null && _lastRun != null) {
+            _lastRun.add(steps);
+        }
+        Steps.event("App opened");
+    }
+
+    function onActive(state as Dictionary?) as Void {
+        Steps.event("App active");
+    }
+
+    function onInactive(state as Dictionary?) as Void {
+        Steps.event("App inactive");
     }
 
     function onStop(state as Dictionary?) as Void {
+        // The watch may say here why it closes the app.
+        Steps.event("App stopped" + (state == null || state.size() == 0 ? "" : ((state[:suspend] as Boolean?) == true ? ", suspended " : " ") + state));
         Recording.discard();        // first, so that nothing else can keep it from happening
         var view = _view;
         if (view != null) {
@@ -35,6 +50,7 @@ class NavigateApp extends Application.AppBase {
         if (Switches.isOn(Switches.RECORDING) && !Recording.start()) {
             Recording.discard();
             Switches.failed = 1 << Switches.RECORDING;
+            Steps.event("Recording failed");
         }
         return [view, new NavigateDelegate(view)];
     }

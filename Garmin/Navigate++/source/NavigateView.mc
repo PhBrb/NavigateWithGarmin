@@ -31,6 +31,8 @@ class NavigateView extends WatchUi.View {
     private var _infoOpen as Boolean = false;
     private var _shownInfo as String?;
     private var _isDrawing as Boolean = false;
+    private var _mapStep as Array?;
+    private var _screenMode as Number?;
     private var _ticks as Number = 0;
     private var _ticksPerSecond as Number = 4;
     private var _redraw as Boolean = true;
@@ -88,6 +90,7 @@ class NavigateView extends WatchUi.View {
     }
 
     function save() as Void {
+        var step = Steps.begin("Saving the map");
         var state = new SavedState();
         if (Switches.isOn(Switches.SAVING) && _located && _link.saveTo(state)) {
             state.lat = 90.0d - _y / Shapes.TILES_PER_DEGREE;
@@ -98,6 +101,7 @@ class NavigateView extends WatchUi.View {
             state.save();
         }
         _link.turns.savePlace();
+        Steps.finish(step);
     }
 
     // Shows what the app showed when it was closed. The arrow is grey until there is a new position.
@@ -281,6 +285,7 @@ class NavigateView extends WatchUi.View {
 
     function noteEnd() as Void {
         LastRun.end(_backButton, isDark(), _compassOn, _swipes);
+        Steps.end(_backButton);
     }
 
     // Without a listener the watch may keep returning the same old compass reading, which Direction notices.
@@ -289,11 +294,13 @@ class NavigateView extends WatchUi.View {
     private function setCompass(on as Boolean) as Void {
         if (on != _compassOn) {
             _compassOn = on;
+            Steps.event(on ? "Compass on" : "Compass off");
             Sensor.enableSensorEvents(on ? method(:onSensor) : null);
         }
     }
 
     function onShow() as Void {
+        Steps.event("Map shown");
         if (_backButton) {
             return;         // back from the switches, only waiting for the goodbye
         }
@@ -310,7 +317,19 @@ class NavigateView extends WatchUi.View {
     }
 
     function onHide() as Void {
+        Steps.event("Map hidden");
         stop();
+    }
+
+    // Notes when the screen goes on, dim or off.
+    private function noteScreen() as Void {
+        if (Switches.isOn(Switches.SCREEN_STATE)) {
+            var mode = System.getDisplayMode();
+            if (mode != _screenMode) {
+                _screenMode = mode;
+                Steps.event(mode == System.DISPLAY_MODE_OFF ? "Screen off" : mode == System.DISPLAY_MODE_LOW_POWER ? "Screen dim" : "Screen on");
+            }
+        }
     }
 
     // Without reading it, the app goes on as if the screen were on.
@@ -334,11 +353,15 @@ class NavigateView extends WatchUi.View {
         setCompass(false);
         _clock.stop();
         _drawing.stop();
+        if (_isDrawing) {
+            Steps.finish(_mapStep);
+        }
         _isDrawing = false;
         _redraw = true;
     }
 
     function setPosition(lat as Double, lon as Double, accuracy as Number, speed as Float?, course as Float?) as Void {
+        Steps.did("New position");
         _x = (lon + 180.0d) * Shapes.TILES_PER_DEGREE;
         _y = (90.0d - lat) * Shapes.TILES_PER_DEGREE;
         _tileWidth = (Shapes.TILE_METRES * Math.cos(Math.toRadians(lat))).toFloat();
@@ -406,6 +429,8 @@ class NavigateView extends WatchUi.View {
 
     // Looks for a new direction often, but only refreshes the screen when something has changed.
     function onTick() as Void {
+        noteScreen();
+        Steps.showNews();
         var wasOff = _isScreenOff;
         _isScreenOff = isDark();
         if (!hasPosition()) {
@@ -458,6 +483,7 @@ class NavigateView extends WatchUi.View {
     }
 
     function onClock() as Void {
+        var step = Steps.begin("Calculating");
         LastRun.check(_isScreenOff, _compassOn, hasPosition() ? _accuracy : 0, _swipes);
         _batteryUse.check();
         locator.check(_isScreenOff);
@@ -491,6 +517,7 @@ class NavigateView extends WatchUi.View {
             }
         }
         refresh();
+        Steps.finish(step);
     }
 
     private function hasChanged() as Boolean {
@@ -511,6 +538,7 @@ class NavigateView extends WatchUi.View {
     private function draw() as Void {
         if (!_isDrawing) {
             _isDrawing = true;
+            _mapStep = Steps.begin("Drawing the map");
             _drawing.start(method(:onDrawing), 50, true);
         }
     }
@@ -523,10 +551,17 @@ class NavigateView extends WatchUi.View {
         if (!renderer.isBusy()) {
             _drawing.stop();
             _isDrawing = false;
+            Steps.finish(_mapStep);
         }
     }
 
     function onUpdate(dc as Dc) as Void {
+        var step = Steps.begin("Drawing the screen");
+        drawAll(dc);
+        Steps.finish(step);
+    }
+
+    private function drawAll(dc as Dc) as Void {
         _shownX = _x;
         _shownY = _y;
         _hasTurned = false;
@@ -697,7 +732,22 @@ class NavigateDelegate extends WatchUi.InputDelegate {
         _view = view;
     }
 
+    // Only for the log. The watch also sends these when it uses the button or the touch itself.
+    function onKeyPressed(event as KeyEvent) as Boolean {
+        var key = event.getKey();
+        Steps.event(key == WatchUi.KEY_ENTER ? "Upper button" : key == WatchUi.KEY_ESC ? "Lower button" : "Button " + key);
+        return false;
+    }
+
+    function onDrag(event as DragEvent) as Boolean {
+        if (event.getType() == WatchUi.DRAG_TYPE_START) {
+            Steps.event("Finger moving");
+        }
+        return false;
+    }
+
     function onTap(event as ClickEvent) as Boolean {
+        Steps.event("Touch");
         if (_view.isAskingForWay()) {
             _view.tapQuestion(event.getCoordinates()[0], event.getCoordinates()[1]);
             return true;
@@ -720,6 +770,7 @@ class NavigateDelegate extends WatchUi.InputDelegate {
 
     // Unless it is handled here, a swipe to the right closes the app, which a sleeve can do on a walk.
     function onSwipe(event as SwipeEvent) as Boolean {
+        Steps.event("Swipe " + (["up", "right", "down", "left"] as Array<String>)[event.getDirection()]);
         if (_view.isAskingForWay()) {
             return true;        // needs a clear answer
         }
@@ -735,6 +786,7 @@ class NavigateDelegate extends WatchUi.InputDelegate {
 
     // For looking for errors, so it takes a swipe to the info page and a long touch there.
     function onHold(event as ClickEvent) as Boolean {
+        Steps.event("Long touch");
         if (_view.isInfoOpen()) {
             _view.openSwitches();
         }

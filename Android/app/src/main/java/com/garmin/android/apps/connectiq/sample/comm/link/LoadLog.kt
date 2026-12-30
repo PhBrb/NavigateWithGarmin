@@ -50,14 +50,14 @@ class LoadLog(
     @Synchronized
     fun onRequest(request: Protocol.Request, byMessage: Boolean, phoneState: String): Entry? {
         val now = clock()
-        request.lastRun?.let { onLastRun(it, request.runDetails) }
+        request.lastRun?.let { onLastRun(it, request.runDetails, request.lastSteps) }
         if (request.tiles.isEmpty() && request.dataId != 0) return null
         entries.lastOrNull()?.let { if (it.answered != null && it.next == null) it.next = now }
         if (entries.size >= MAX_ENTRIES) entries.removeFirst()
         return Entry(time(), now, byMessage, request.level, request.tiles.size, request.webError, phoneState).also { entries += it }
     }
 
-    private fun onLastRun(run: List<Int>, details: List<Int>?) {
+    private fun onLastRun(run: List<Int>, details: List<Int>?, steps: List<String>?) {
         val (how, ran, ago, flags, swipes) = run
         val end = SimpleDateFormat("d MMM HH:mm", Locale.ENGLISH).format(Date(time() - ago * 1000L))
         val conditions = listOfNotNull(
@@ -72,7 +72,7 @@ class LoadLog(
             1 -> "Watch app closed with the back button on $end after ${ran / 60} min$conditions"
             else -> "Watch app closed by the watch on $end after ${ran / 60} min$conditions"
         }
-        note(text)
+        note(text + steps?.joinToString("; ", ". Last steps, the newest first: ").orEmpty())
     }
 
     /** Adds a line to what happened with the watch app. */

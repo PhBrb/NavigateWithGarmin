@@ -108,6 +108,7 @@ that was switched off for a test, in the order of `Switches.mc`. Bits 24 to 26 a
 1 plus the type of the recorded activity in the order of `Recording.mc`, or 0 without one. swipes counts swipes to the right.
 With it comes `d=pulse,screen,quality,battery,memory`: seconds since the last pulse (-1 for none) and since the screen
 went on or off, GPS quality 0 to 4, percent, and kB. Without a wrist there is no pulse.
+If the person did not close the app, `s=step|step|...` may follow with readable texts about its last steps, the newest first.
 
 When the person closes the app with the back button, it says goodbye: a web request with `b=1`, or the message `["b"]`.
 Without it the phone app offers on the watch to open the app again, if the watch has gone quiet.
