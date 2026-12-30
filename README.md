@@ -3,13 +3,13 @@
 Shows a planned GPX route on a Garmin watch, with the surrounding map. An Android app holds the route and
 the offline maps and streams the area around you to the watch. Made for the vívoactive 5.
 
-| Route and map | After a swipe right | Away from the route | The way back |
+| Route and map | The next turn | After a swipe right | The way back |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/watch-map.png" alt="Watch: map with the planned route in pink" width="170"> | <img src="docs/screenshots/watch-info.png" alt="Watch: time, battery, distance left, distance travelled, arrival and sunset" width="170"> | <img src="docs/screenshots/watch-question.png" alt="Watch: 270 m off route. Show way back?" width="170"> | <img src="docs/screenshots/watch-way-back.png" alt="Watch: a yellow line leads back to the pink route" width="170"> |
+| <img src="docs/screenshots/watch-map.png" alt="Watch: map with the planned route in pink" width="170"> | <img src="docs/screenshots/watch-turn.png" alt="Watch: a turn to the left in 120 m, with a circle around the junction" width="170"> | <img src="docs/screenshots/watch-info.png" alt="Watch: time, battery, distance left, distance travelled, arrival and sunset" width="170"> | <img src="docs/screenshots/watch-way-back.png" alt="Watch: a yellow line leads back to the pink route" width="170"> |
 
 | Routes and maps | The same map on the phone | Legend |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/phone-routes.png" alt="Phone: list of routes and maps" width="250"> | <img src="docs/screenshots/phone-map.png" alt="Phone: map with the planned route and difficult paths" width="250"> | <img src="docs/screenshots/phone-legend.png" alt="Phone: map with its legend" width="250"> |
+| <img src="docs/screenshots/phone-routes.png" alt="Phone: list of routes and maps" width="250"> | <img src="docs/screenshots/phone-map.png" alt="Phone: map with the planned route, its turns and difficult paths" width="250"> | <img src="docs/screenshots/phone-legend.png" alt="Phone: map with its legend" width="250"> |
 
 The screenshots come from simulators and show an invented route near Innsbruck. Map data ©
 [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
