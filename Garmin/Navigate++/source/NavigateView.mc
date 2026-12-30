@@ -332,7 +332,7 @@ class NavigateView extends WatchUi.View {
     }
 
     // Notes when the screen goes on, dim or off.
-    private function noteScreen() as Void {
+    function noteScreen() as Void {
         if (Switches.isOn(Switches.SCREEN_STATE)) {
             var mode = System.getDisplayMode();
             if (mode != _screenMode) {

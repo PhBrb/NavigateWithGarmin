@@ -35,6 +35,7 @@ class NavigateApp extends Application.AppBase {
         Recording.discard();        // first, so that nothing else can keep it from happening
         var view = _view;
         if (view != null) {
+            view.noteScreen();      // it may have changed since the timer looked
             view.noteEnd();
             view.save();
             view.locator.stop();
