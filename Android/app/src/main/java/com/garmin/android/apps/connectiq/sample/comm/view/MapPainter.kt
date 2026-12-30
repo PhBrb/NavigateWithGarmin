@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import com.garmin.android.apps.connectiq.sample.comm.map.Tiles
 import kotlin.math.floor
+import kotlin.math.sqrt
 
 /** The part of the map a picture shows: its centre in tiles, and pixels per tile. */
 class Area(val x: Double, val y: Double, val scaleX: Double, val scaleY: Double, val width: Int, val height: Int) {
@@ -50,6 +51,8 @@ class MapPainter(private val density: Float) {
                 for (paths in tiles) paths[kind]?.let { canvas.drawPath(it, paint) }
             }
         }
+        // Once more above the planned route, so that it does not hide how difficult it is.
+        for (kind in Tiles.HARD) for (paths in tiles) paths[kind]?.let { canvas.drawPath(it, paintOf(kind)) }
         for (s in symbols) drawSymbol(canvas, s)
     }
 
@@ -69,12 +72,13 @@ class MapPainter(private val density: Float) {
         val paint = if (kind in Tiles.SOLID) fill else line
         paint.color = if (edge) OPAQUE or edgeColor(kind)!! else color(kind)
         val metres = Tiles.ROAD_WIDTHS[kind]
+        val shrink = if (sample) 1f else lineScale(kind, density / pixelsPerMetre)
         paint.strokeWidth = when {
             paint === fill -> 1f
-            metres == null || sample -> width(kind) * density
-            else -> maxOf(width(kind) * density / 3, metres * pixelsPerMetre)
+            metres == null || sample -> width(kind) * density * shrink
+            else -> maxOf(width(kind) * density * shrink / 3, metres * pixelsPerMetre)
         }
-        if (edge) paint.strokeWidth += 2 * density
+        if (edge) paint.strokeWidth += 2 * density * shrink
         return paint
     }
 
@@ -213,13 +217,15 @@ class MapPainter(private val density: Float) {
 
         /** Drawn first to last: areas, other surroundings, roads, ways, and the planned route on top. */
         private val ORDER = listOf(
-            listOf(11, 8, 12, 14, 15, 13, 21, 10, 7), listOf(23, 22, 5, 17, 18, 6, 19, 20), listOf(9, 16, 4, 3, 2), listOf(1)
+            listOf(11, 8, 12, 14, 15, 13, 21, 10, 7), listOf(23, 22, 5, 17, 18, 6, 19, 20), listOf(9, 16, 4, 3, 2),
+            Tiles.HARD.toList(), listOf(1)
         )
 
         private fun edgeColor(kind: Int) = when (kind) {
             1 -> 0xFFFFFF
             5, 17, 18, 22 -> 0xA8A8A8
             6, 19, 20 -> 0xC9A300
+            in Tiles.HARD -> 0xE00000
             else -> null
         }
 
@@ -239,16 +245,32 @@ class MapPainter(private val density: Float) {
             14 -> 0xC4C4C8    // building
             16 -> 0x8A3FC8    // cycle path
             21 -> 0xD9B0A8    // fence, hedge, wall
+            Tiles.DIFFICULT -> 0xFFFFFF // path rated T3
+            Tiles.ALPINE -> 0xFFE000    // T4
+            Tiles.EXTREME, Tiles.FERRATA -> 0x000000
             else -> 0xB0A8B8  // power line, other
         }
 
-        /** In dp. */
+        private const val FULL_WIDTH_METRES_PER_DP = 2f
+        private const val MIN_ROUTE_SCALE = 0.6f
+
+        /**
+         * How much thinner lines without a real width get when zoomed out. They shrink slower than the map,
+         * so that they stay visible, and the planned route always stands out.
+         */
+        internal fun lineScale(kind: Int, metresPerDp: Float): Float {
+            val scale = sqrt(FULL_WIDTH_METRES_PER_DP / metresPerDp).coerceAtMost(1f)
+            return if (kind == Tiles.ROUTE) maxOf(scale, MIN_ROUTE_SCALE) else scale
+        }
+
+        /** In dp, before [lineScale]. */
         private fun width(kind: Int) = when (kind) {
             1 -> 4.5f
             5, 6, 17, 18, 19, 20 -> 4.5f // at least a third of it
             2 -> 2.4f
             22 -> 3f
             3, 4 -> 1.8f
+            in Tiles.HARD -> 1.8f
             9, 16 -> 1.5f
             else -> 1.1f
         }

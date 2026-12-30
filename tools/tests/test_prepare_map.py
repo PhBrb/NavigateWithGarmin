@@ -142,6 +142,90 @@ def covered(tile, x, y):
     return False
 
 
+def town():
+    """An invented town that has a bit of everything, so that the phone app can prove that it makes the
+    same map from it. All places are random, near 47.0 N, 5.0 E."""
+    rnd = random.Random(7)
+    nodes, ways, relations = {}, {}, []
+
+    def way(tags, points):
+        refs = []
+        for x, y in points:         # metres
+            nodes[len(nodes) + 1] = (47 + y / pm.METRES_PER_DEG, 5 + x / 76000, {})
+            refs.append(len(nodes))
+        ways[len(ways) + 1] = (tags, refs)
+        return len(ways)
+
+    def ring(tags, x, y, size, corners):
+        turns = [i * 2 * math.pi / corners for i in range(corners)]
+        points = [(x + math.cos(a) * d, y + math.sin(a) * d)
+                  for a, d in ((a, size * rnd.uniform(0.6, 1)) for a in turns)]
+        number = way(tags, points)
+        ways[number][1].append(ways[number][1][0])
+        return number
+
+    def line(x, y, turn, steps):
+        points = [(x, y)]
+        for _ in range(steps):
+            turn += rnd.uniform(-0.3, 0.3)
+            x, y = x + math.cos(turn) * 40, y + math.sin(turn) * 40
+            points.append((x, y))
+        return points
+
+    for i in range(60):
+        course = line(rnd.uniform(0, 4000), rnd.uniform(0, 4000), rnd.uniform(0, 6), rnd.randint(3, 30))
+        way({"highway": rnd.choice(["residential", "primary", "service", "tertiary", "pedestrian"]),
+             **rnd.choice([{}, {"oneway": "yes"}, {"lanes": "3"}, {"width": "6 m"}, {"service": "driveway"}])}, course)
+        for offset in (6, -5, 14):  # pavements, some of them leaving the road at the end
+            beside = [(x + offset * rnd.uniform(0.8, 1), y + offset) for x, y in course[rnd.randint(0, 2):]]
+            way({"highway": rnd.choice(["footway", "cycleway", "path"])}, beside + line(*beside[-1], 1.0, rnd.randint(0, 4)))
+        way({"highway": "primary", "oneway": "yes"}, [(x + 11, y + 11) for x, y in course[::-1]])
+    for tags in ({"barrier": "fence"}, {"railway": "rail"}, {"waterway": "stream"}, {"highway": "track"},
+                 {"highway": "steps"}, {"power": "line"}, {"natural": "cliff"}, {"unknown": "thing"}, {"name": "x"}):
+        for _ in range(8):
+            way(tags, line(rnd.uniform(0, 4000), rnd.uniform(0, 4000), rnd.uniform(0, 6), rnd.randint(2, 40)))
+    for _ in range(300):
+        ring({"building": "yes", **rnd.choice([{}, {}, {"amenity": "place_of_worship"}])},
+             rnd.uniform(0, 4000), rnd.uniform(0, 4000), rnd.uniform(4, 60), rnd.randint(3, 9))
+    for tags in ({"natural": "water"}, {"landuse": "forest"}, {"landuse": "meadow"}, {"building": "yes"},
+                 {"highway": "pedestrian", "area": "yes"}):
+        for corners in (5, 40, 400):
+            ring(tags, rnd.uniform(0, 4000), rnd.uniform(0, 4000), corners * 3, corners)
+            x, y = rnd.uniform(0, 4000), rnd.uniform(0, 4000)
+            relations.append(({"type": "multipolygon", **tags},
+                              [ring({}, x, y, corners * 3, corners), ring({}, x, y, corners, corners)],
+                              [len(ways)]))
+        half = [(x + math.cos(i / 9) * 700, y + math.sin(i / 9) * 700) for i in range(58)]
+        first, second = way({}, half[:30]), way({}, half[30:])
+        ways[first][1].append(ways[second][1][0])
+        ways[second][1].append(ways[first][1][0])
+        relations.append(({"type": "multipolygon", **tags}, [first, second]))
+        relations.append(({"type": "multipolygon", **tags}, [way({}, half[5:20])]))   # not complete
+    relations.append(({"type": "route", "route": "hiking"}, rnd.sample(sorted(ways), 25)))
+    for tags in ({"natural": "peak"}, {"highway": "bus_stop"}, {"barrier": "gate"}, {"tourism": "viewpoint"}):
+        for _ in range(10):
+            number = rnd.randint(1, len(nodes))
+            nodes[number] = (*nodes[number][:2], tags)
+    for tags in ({"highway": "path", "sac_scale": "mountain_hiking"},
+                 {"highway": "path", "sac_scale": "demanding_mountain_hiking"},
+                 {"highway": "track", "sac_scale": "alpine_hiking"},
+                 {"highway": "footway", "sac_scale": "alpine_hiking; demanding_alpine_hiking"},
+                 {"highway": "path", "sac_scale": "difficult_alpine_hiking"},
+                 {"highway": "via_ferrata"}, {"highway": "path", "via_ferrata_scale": "0", "sac_scale": "hiking"},
+                 {"highway": "path", "ferrata": "no"}, {"highway": "path", "sport": "climbing;via_ferrata"},
+                 {"highway": "path", "cai_scale": "EE"}, {"highway": "path", "cai_scale": "EE", "sac_scale": "mountain_hiking"},
+                 {"highway": "path", "cai_scale": "EEA:PD"}, {"highway": "scramble"}, {"highway": "ladder"},
+                 {"highway": "path", "sac_scale": "yes"}, {"highway": "proposed", "sac_scale": "alpine_hiking"}):
+        way(tags, line(rnd.uniform(0, 4000), rnd.uniform(0, 4000), rnd.uniform(0, 6), rnd.randint(2, 40)))
+        number = way(tags, line(rnd.uniform(0, 4000), rnd.uniform(0, 4000), rnd.uniform(0, 6), rnd.randint(2, 40)))
+        relations.append(({"type": "route", "route": "hiking"}, [number]))
+    members = [way(tags, line(rnd.uniform(0, 4000), rnd.uniform(0, 4000), rnd.uniform(0, 6), 9))
+               for tags in ({"highway": "path"}, {}, {"highway": "track"}, {"highway": "service"})]
+    relations.append(({"type": "route", "route": "hiking"}, members[:1]))
+    relations.append(({"type": "route", "route": "via_ferrata"}, members))
+    return nodes, ways, relations
+
+
 class ConvertTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -305,6 +389,37 @@ class GeometryTest(unittest.TestCase):
                            ({"highway": "footway"}, pm.PATH)):
             self.assertEqual(pm.classify_way(tags), kind, tags)
 
+    def test_difficult_paths(self):
+        path = {"highway": "path"}
+        for tags, kind in ((path, None), ({**path, "sac_scale": "strolling"}, None),
+                           ({**path, "sac_scale": "mountain_hiking"}, None), ({**path, "sac_scale": "unknown"}, None),
+                           ({**path, "sac_scale": "demanding_mountain_hiking"}, pm.DIFFICULT),
+                           ({**path, "sac_scale": "alpine_hiking"}, pm.ALPINE),
+                           ({**path, "sac_scale": "demanding_mountain_hiking;alpine_hiking"}, pm.ALPINE),
+                           ({**path, "sac_scale": "demanding_alpine_hiking"}, pm.EXTREME),
+                           ({**path, "sac_scale": "difficult_alpine_hiking"}, pm.EXTREME),
+                           ({**path, "cai_scale": "EE"}, pm.DIFFICULT), ({**path, "cai_scale": "EEA"}, pm.FERRATA),
+                           ({**path, "cai_scale": "EE", "sac_scale": "mountain_hiking"}, None),
+                           ({**path, "ferrata": "yes"}, pm.FERRATA), ({**path, "via_ferrata": "no"}, None),
+                           ({**path, "via_ferrata_scale": "1", "sac_scale": "alpine_hiking"}, pm.FERRATA),
+                           ({"highway": "scramble"}, pm.ALPINE), ({"highway": "ladder"}, None),
+                           ({"highway": "via_ferrata"}, pm.FERRATA)):
+            self.assertEqual(pm.difficulty(tags), kind, tags)
+
+    def test_difficulty_counts_more_than_a_marked_trail(self):
+        def kinds(tags, *routes):
+            _, tiles = convert(NODES, {100: (tags, [1, 2])},
+                               [({"type": "route", "route": route}, [100]) for route in routes])
+            return {shape[1] for shape in all_shapes(tiles) if shape[1] < 64}
+
+        alpine = {"highway": "path", "sac_scale": "alpine_hiking"}
+        self.assertEqual(kinds(alpine), {pm.ALPINE})
+        self.assertEqual(kinds(alpine, "hiking"), {pm.ALPINE})
+        self.assertEqual(kinds({"highway": "path"}, "hiking", "via_ferrata"), {pm.FERRATA})
+        self.assertEqual(kinds({}, "via_ferrata"), {pm.FERRATA})
+        self.assertEqual(kinds({"highway": "track"}, "via_ferrata"), {pm.TRACK})
+        self.assertEqual(kinds({"highway": "proposed", "sac_scale": "alpine_hiking"}), {pm.OTHER})
+
     def test_road_swallows_what_runs_beside_it(self):
         def at(east, north):        # metres to 1e-7 degrees
             return (round(520000000 + north / pm.METRES_PER_DEG * 1e7),
@@ -345,11 +460,17 @@ class GeometryTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if "--write-sample" in sys.argv:        # refreshes the sample used by the Android tests
+    if "--write-sample" in sys.argv:        # refreshes the samples used by the Android tests
         info, tiles = convert()
         info["created"] = 0
         folder = os.path.join(os.path.dirname(__file__), "../../Android/app/src/test/resources")
         os.makedirs(folder, exist_ok=True)
         pm.write_map(os.path.join(folder, "hill.nwgmap"), tiles, info)
+        sample = town()
+        with open(os.path.join(folder, "town.osm.pbf"), "wb") as f:
+            f.write(make_pbf(*sample))
+        info, tiles = convert(*sample)
+        info["created"] = 0
+        pm.write_map(os.path.join(folder, "town.nwgmap"), tiles, info)
     else:
         unittest.main()

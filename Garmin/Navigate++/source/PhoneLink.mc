@@ -11,6 +11,8 @@ import Toybox.System;
 //
 // There are two ways to ask, a web request to the phone app and a message. Which of them works depends
 // on the version of Garmin Connect, so the link tries both until one has worked and then stays with it.
+// Web requests are preferred. They also fail when the phone app is closed for a while, so a link that has
+// changed to messages tries a web request now and then.
 //
 // The first answer brings the styles. Without them the watch does not know how to draw a map.
 class PhoneLink {
@@ -24,6 +26,29 @@ class PhoneLink {
     private const FAILURES_TO_REPORT = 2;   // a single failure is nothing to worry the user with
     private const FAILURES_TO_CHANGE = 4;   // before giving up on a way that has worked
 
+    private const INFO_LEVEL = 8;           // instead of a level, asks for the lines of the info page
+    private const INFO_MS = 5000;
+    private const WAY_LEVEL = 7;            // instead of a level, asks for the way back to the route
+    private const WAY_RETRY_MS = 4000;
+    private const TURNS_LEVEL = 6;          // instead of a level, asks for the turns of the route
+
+    private const PROBE_TIMEOUT_MS = 8000;
+    private const PROBE_PAUSE_MS = 60000;   // doubles with every failure in a row
+    private const MAX_PROBE_PAUSE_MS = 960000;
+
+    // How the app ended before, for the phone's log, until the phone has it. Only goes by web request.
+    var lastRun as Array<String>?;
+
+    // The lines that the phone adds to the info page, names and values in turn. It may send any number.
+    var infoLines as Array<String> = [] as Array<String>;
+    var walkingSpeed as Float?;             // metres per second, for the time of arrival
+    private var _infoTime as Number = 0;
+    private var _infoOpen as Boolean = false;
+    private var _nextInfo as Number = 0;
+
+    var wayBack as WayBack = new WayBack();
+    var turns as Turns = new Turns();
+
     private var _cache as TileCache;
     private var _onTile as Method(tile as Tile?) as Void;
     private var _onPosition as Method(data as Array) as Void;
@@ -33,6 +58,10 @@ class PhoneLink {
     private var _useWeb as Boolean = true;
     private var _hasWorked as Boolean = false;      // the way in use
     private var _failures as Number = 0;            // in a row
+    private var _isProbing as Boolean = false;      // waiting for a web request while messages work
+    private var _probePause as Number = PROBE_PAUSE_MS;
+    private var _nextProbe as Number = 0;
+    private var _webError as Number = 0;            // of the last web request that failed, for the phone's log
     private var _tilesPerRequest as Number = MAX_TILES;
     private var _notBefore as Number;       // while waiting this is the timeout
     private var _nextCheck as Number;
@@ -52,6 +81,7 @@ class PhoneLink {
 
     // True after the phone has answered and until several requests stay without an answer.
     var connected as Boolean = false;
+    private var _onGoodbye as (Method() as Void)?;
     var error as Number?;                   // of the last failure, a code of Toybox.Communications
     var loading as Boolean = false;         // also true for tiles that are only loaded ahead
     var loadingVisible as Boolean = false;
@@ -63,11 +93,24 @@ class PhoneLink {
         _onTile = onTile;
         _notBefore = System.getTimer();
         _nextCheck = _notBefore;
-        Communications.registerForPhoneAppMessages(method(:onPhone) as Communications.PhoneMessageCallback);
+        _useWeb = Switches.isOn(Switches.WEB);
+        if (Switches.isOn(Switches.MESSAGES)) {
+            Communications.registerForPhoneAppMessages(method(:onPhone) as Communications.PhoneMessageCallback);
+        }
     }
 
     function notice() as String? {
         return _notice != null && System.getTimer() - _noticeEnd < 0 ? _notice : null;
+    }
+
+    // While the info page is open, this asks the phone for its lines every few seconds.
+    function setInfoOpen(isOpen as Boolean) as Void {
+        _infoOpen = isOpen;
+        _nextInfo = System.getTimer();
+    }
+
+    function isInfoCurrent() as Boolean {
+        return infoLines.size() > 0 && System.getTimer() - _infoTime < 6 * INFO_MS;
     }
 
     // Call regularly. The position and the reach around it are in tiles. Without a position this only
@@ -88,6 +131,39 @@ class PhoneLink {
             onFailure(Communications.BLE_CONNECTION_UNAVAILABLE);
             return;
         }
+        if (!_useWeb && !Switches.isOn(Switches.MESSAGES)) {
+            return;             // both ways are switched off
+        }
+        if (canChange() && !_useWeb && _hasWorked && !_isIdle && now - _nextProbe >= 0) {
+            // Without tiles the answer is short, so that a failure does not take long to notice.
+            _isProbing = true;
+            _waiting = true;
+            _notBefore = now + PROBE_TIMEOUT_MS;
+            askByWeb([PROTOCOL, _dataId, level, -1, -1] as Array<Number>);
+            return;
+        }
+        _isProbing = false;
+        var answer = wayBack.answerToSend();
+        if (answer != null && located && _dataId != 0) {
+            wayBack.onSent();
+            _waiting = _useWeb;         // an older phone app ignores it as a message
+            _notBefore = now + (_useWeb ? TIMEOUT_MS : WAY_RETRY_MS);
+            var reply = header(WAY_LEVEL, true);
+            reply.add(answer);
+            ask(reply);
+            return;
+        }
+        if (_infoOpen && _dataId != 0 && now - _nextInfo >= 0) {
+            _nextInfo = now + INFO_MS;
+            // Phone apps before 2.11 ignore this as a message, which must not look like a lost phone.
+            _waiting = _useWeb;
+            _notBefore = now + (_useWeb ? TIMEOUT_MS : RETRY_MS);
+            var question = header(INFO_LEVEL, located);
+            var speed = walkingSpeed;
+            question.add(speed == null ? 0 : (speed * 100).toNumber());
+            ask(question);
+            return;
+        }
         var styles = self.styles;
         var missing = [] as Array<Number>;
         loadingVisible = false;
@@ -95,6 +171,18 @@ class PhoneLink {
             missing = findMissing(reachX, reachY, level);
         }
         loading = missing.size() > 0;
+        if (_dataId != 0 && !loadingVisible) {
+            var from = turns.question(_dataId);
+            if (from != null) {
+                turns.onSent();
+                _waiting = _useWeb;     // an older phone app ignores it as a message
+                _notBefore = now + (_useWeb ? TIMEOUT_MS : WAY_RETRY_MS);
+                var request = header(TURNS_LEVEL, located);
+                request.add(from);
+                ask(request);
+                return;
+            }
+        }
         if (!loading && _dataId != 0 && now - _nextCheck < 0) {
             return;
         }
@@ -106,28 +194,77 @@ class PhoneLink {
         }
         // Without tiles this only asks whether the route, the maps and the styles are still the same.
         // The phone does not need the position for the tiles, but may use it for texts.
-        var numbers = [PROTOCOL, _dataId, level,
-            located ? (x * 256).toNumber() : -1, located ? (y * 256).toNumber() : -1] as Array<Number>;
+        var numbers = header(level, located);
         numbers.addAll(missing);
+        if (_webError != 0) {
+            numbers.add(_webError);     // an odd number of values after the header, older phone apps ignore it
+        }
         if (loading || _dataId == 0 || _useWeb || !_hasWorked) {
             _waiting = true;
             _notBefore = now + TIMEOUT_MS;
         }
         var pause = styles == null ? 60 : styles.checkSeconds;
-        _nextCheck = now + (_isIdle && pause < IDLE_SECONDS ? IDLE_SECONDS : pause) * 1000;
+        // Close to a turn, the watch may need the position from the phone also while the screen is off.
+        _nextCheck = now + (_isIdle && pause < IDLE_SECONDS && !turns.isNear() ? IDLE_SECONDS : pause) * 1000;
+        ask(numbers);
+    }
+
+    private function header(level as Number, located as Boolean) as Array<Number> {
+        return [PROTOCOL, _dataId, level,
+            located ? (_x * 256).toNumber() : -1, located ? (_y * 256).toNumber() : -1] as Array<Number>;
+    }
+
+    private function ask(numbers as Array<Number>) as Void {
         if (_useWeb) {
-            var query = numbers[0].toString();
-            for (var i = 1; i < numbers.size(); i++) {
-                query += "," + numbers[i];
-            }
-            Communications.makeWebRequest(URL, { "q" => query }, {
-                :method => Communications.HTTP_REQUEST_METHOD_GET,
-                :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
-            }, method(:onWeb));
+            askByWeb(numbers);
         } else {
             var message = ["q"] as Array<Communications.TransmitType>;
             message.addAll(numbers);
             Communications.transmit(message, null, new SendListener(method(:onSendFailed)));
+        }
+    }
+
+    private function askByWeb(numbers as Array<Number>) as Void {
+        var query = numbers[0].toString();
+        for (var i = 1; i < numbers.size(); i++) {
+            query += "," + numbers[i];
+        }
+        var parameters = { "q" => query };
+        var report = lastRun;
+        if (report != null) {
+            parameters["e"] = report[0];
+            parameters["d"] = report[1];
+        }
+        Communications.makeWebRequest(URL, parameters, {
+            :method => Communications.HTTP_REQUEST_METHOD_GET,
+            :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+        }, method(:onWeb));
+    }
+
+    // Tells the phone that the person closes the app, and calls onDone when it knows. Returns false if there is
+    // nobody to tell.
+    function sayGoodbye(onDone as Method() as Void) as Boolean {
+        // An answer may be missing for a moment, but the phone still has to know.
+        if (!(connected || System.getDeviceSettings().phoneConnected)
+                || !(Switches.isOn(Switches.WEB) || Switches.isOn(Switches.MESSAGES))) {
+            return false;
+        }
+        _onGoodbye = onDone;
+        if (_useWeb) {
+            Communications.makeWebRequest(URL, { "q" => PROTOCOL + "," + _dataId + ",0,-1,-1", "b" => "1" }, {
+                :method => Communications.HTTP_REQUEST_METHOD_GET,
+                :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
+            }, method(:onGoodbye));
+        } else {
+            Communications.transmit(["b"] as Array<Communications.TransmitType>, null, new GoodbyeListener(onDone));
+        }
+        return true;
+    }
+
+    function onGoodbye(code as Number, data as Dictionary or String or PersistedContent.Iterator or Null) as Void {
+        var onDone = _onGoodbye;
+        if (onDone != null) {
+            onDone.invoke();
         }
     }
 
@@ -194,8 +331,10 @@ class PhoneLink {
         }
         _styleBytes = state.styles;
         _dataId = state.dataId;
-        _useWeb = state.useWeb;
+        _useWeb = canChange() ? state.useWeb : Switches.isOn(Switches.WEB);
         _hasWorked = true;
+        _nextProbe = System.getTimer();
+        turns.restore(_dataId);
         for (var i = 0; i < state.tiles.size(); i++) {
             _cache.put(state.tiles[i], _x, _y);
         }
@@ -224,8 +363,23 @@ class PhoneLink {
         onFailure(Communications.UNKNOWN_ERROR);
     }
 
+    private function canChange() as Boolean {
+        return Switches.isOn(Switches.WEB) && Switches.isOn(Switches.MESSAGES);
+    }
+
     private function onFailure(code as Number) as Void {
-        System.println("No answer: " + code + (_useWeb ? " web" : " message"));
+        System.println("No answer: " + code + (_useWeb || _isProbing ? " web" : " message"));
+        if (_useWeb || _isProbing) {
+            _webError = code;
+        }
+        if (_isProbing) {               // messages still work
+            _isProbing = false;
+            _waiting = false;
+            _notBefore = System.getTimer();
+            _nextProbe = _notBefore + _probePause;
+            _probePause = _probePause * 2 > MAX_PROBE_PAUSE_MS ? MAX_PROBE_PAUSE_MS : _probePause * 2;
+            return;
+        }
         error = code;
         _waiting = false;
         _failures++;
@@ -240,8 +394,9 @@ class PhoneLink {
             pause *= 2;
         }
         if (!_hasWorked || _failures >= FAILURES_TO_CHANGE) {
-            _useWeb = !_useWeb;
+            _useWeb = canChange() ? !_useWeb : _useWeb;
             _hasWorked = false;
+            _nextProbe = System.getTimer() + _probePause;
         }
         _notBefore = System.getTimer() + pause;
         _nextCheck = _notBefore;    // try again even if no tiles are missing
@@ -256,12 +411,36 @@ class PhoneLink {
 
     function onWeb(code as Number, data as Dictionary or String or PersistedContent.Iterator or Null) as Void {
         if (code == 200 && data instanceof Dictionary && data["m"] instanceof Array) {
+            if (!_useWeb) {
+                System.println("Back to web requests");
+            }
+            _useWeb = true;
+            _isProbing = false;
+            lastRun = null;
+            _probePause = PROBE_PAUSE_MS;
             receive(data["m"] as Array);
             if (data["p"] instanceof Array) {
                 _onPosition.invoke(data["p"] as Array);
             }
-        } else {
+            if (data["w"] instanceof Array) {
+                onWay(data["w"] as Array, false);
+            }
+        } else if (_useWeb || _isProbing) {
             onFailure(code);
+        }                               // otherwise it is late, and messages are in use by now
+    }
+
+    private function onWay(data as Array, isAnswer as Boolean) as Void {
+        try {
+            wayBack.onState(data, isAnswer);
+        } catch (e) {
+            System.println("Ignored way: " + e.getErrorMessage());
+            return;
+        }
+        var pause = wayBack.checkPause(_isIdle);
+        var next = System.getTimer() + (pause == null ? 0 : pause);
+        if (pause != null && next - _nextCheck < 0) {
+            _nextCheck = next;
         }
     }
 
@@ -294,6 +473,13 @@ class PhoneLink {
             _onPosition.invoke(data.slice(1, null));
             return;
         }
+        if (type.equals("w")) {
+            onAnswer();
+            _waiting = false;
+            _notBefore = System.getTimer();
+            onWay(data.slice(1, null), true);
+            return;
+        }
         var dataId = data[1] as Number;
         if (type.equals("s")) {
             var bytes = decode(data[2] as String);
@@ -313,6 +499,20 @@ class PhoneLink {
                 }
             } else {
                 _dataId = 0;
+            }
+        } else if (type.equals("i")) {
+            if (dataId == _dataId) {
+                infoLines = data.slice(2, null) as Array<String>;
+                _infoTime = System.getTimer();
+            }
+            if (!_useWeb) {             // the answer for a tile may still be on its way
+                onAnswer();
+                return;
+            }
+        } else if (type.equals("n")) {
+            if (dataId == _dataId) {
+                var part = data[4] as String;
+                turns.onPart(dataId, data[2] as Number, data[3] as Number, part.length() > 0 ? decode(part) : []b);
             }
         } else if (type.equals("r")) {
             // The phone sends this by itself, so it does not tell whether the watch reaches the phone.
@@ -337,6 +537,23 @@ class PhoneLink {
             :fromRepresentation => StringUtil.REPRESENTATION_STRING_BASE64,
             :toRepresentation => StringUtil.REPRESENTATION_BYTE_ARRAY
         }) as ByteArray;
+    }
+}
+
+class GoodbyeListener extends Communications.ConnectionListener {
+    private var _onDone as Method() as Void;
+
+    function initialize(onDone as Method() as Void) {
+        ConnectionListener.initialize();
+        _onDone = onDone;
+    }
+
+    function onComplete() as Void {
+        _onDone.invoke();
+    }
+
+    function onError() as Void {
+        _onDone.invoke();
     }
 }
 

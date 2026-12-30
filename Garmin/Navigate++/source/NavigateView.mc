@@ -10,9 +10,11 @@ import Toybox.WatchUi;
 class NavigateView extends WatchUi.View {
     private const LOAD_AHEAD_METRES = 700.0;
     private const TICK_MS = 250;            // for turning; everything else happens once a second
-    private const TICKS_PER_SECOND = 4;
+    private const GOODBYE_MS = 1000;
+    private const CLOSE_MS = 3000;          // for the second press of the back button
     private const SAVED_TILES = 40;
     private const SAVED_BYTES = 80000;
+    private const MAX_INFO_LINES = 6;
     private const MAX_DRIFT = 30.0;         // pixels, half of what the larger picture allows
 
     var locator as Locator;
@@ -22,8 +24,15 @@ class NavigateView extends WatchUi.View {
     private var _renderer as MapRenderer?;
     private var _clock as Timer.Timer;
     private var _drawing as Timer.Timer;
+    private var _compassOn as Boolean = false;
+    private var _backButton as Boolean = false;
+    private var _backTime as Number?;           // of a first press that waits for the second one
+    private var _swipes as Number = 0;          // to the right, for the phone's log
+    private var _infoOpen as Boolean = false;
+    private var _shownInfo as String?;
     private var _isDrawing as Boolean = false;
     private var _ticks as Number = 0;
+    private var _ticksPerSecond as Number = 4;
     private var _redraw as Boolean = true;
 
     private var _x as Double = 0.0d;        // position in tiles
@@ -34,6 +43,8 @@ class NavigateView extends WatchUi.View {
     private var _positionTime as Number = 0;
     private var _screen as Number = 0;
     private var _direction as Direction;
+    private var _speed as WalkingSpeed = new WalkingSpeed();
+    private var _batteryUse as BatteryUse = new BatteryUse();
     private var _hasTurned as Boolean = false;
     private var _isScreenOff as Boolean = false;
     private var _zoom as Number = 0;
@@ -43,13 +54,21 @@ class NavigateView extends WatchUi.View {
     // What the screen shows. It is only refreshed when this changes.
     private var _shownX as Double = 0.0d;
     private var _shownY as Double = 0.0d;
+    private var _shownMinute as Number = -1;
+    private var _shownTime as String = "";
     private var _shownStatus as String?;
     private var _shownReading as Float?;
     private var _shownNotice as String?;
+    private var _shownTurn as String?;
 
+    private var _pressAgain as String;
     private var _waitingForGps as String;
     private var _waitingForPhone as String;
     private var _loadingMap as String;
+    private var _battery as String;
+    private var _yes as String;
+    private var _no as String;
+    private var _shownWay as Number = 0;
 
     function initialize() {
         View.initialize();
@@ -57,16 +76,20 @@ class NavigateView extends WatchUi.View {
         _direction = new Direction();
         _cache = new TileCache();
         _link = new PhoneLink(_cache, method(:onTile), locator.method(:onPhoneFix));
+        _pressAgain = WatchUi.loadResource(Rez.Strings.PressAgain) as String;
         _waitingForGps = WatchUi.loadResource(Rez.Strings.WaitingForGps) as String;
         _waitingForPhone = WatchUi.loadResource(Rez.Strings.WaitingForPhone) as String;
         _loadingMap = WatchUi.loadResource(Rez.Strings.LoadingMap) as String;
+        _battery = WatchUi.loadResource(Rez.Strings.Battery) as String;
+        _yes = WatchUi.loadResource(Rez.Strings.Yes) as String;
+        _no = WatchUi.loadResource(Rez.Strings.No) as String;
         _clock = new Timer.Timer();
         _drawing = new Timer.Timer();
     }
 
     function save() as Void {
         var state = new SavedState();
-        if (_located && _link.saveTo(state)) {
+        if (Switches.isOn(Switches.SAVING) && _located && _link.saveTo(state)) {
             state.lat = 90.0d - _y / Shapes.TILES_PER_DEGREE;
             state.lon = _x / Shapes.TILES_PER_DEGREE - 180.0d;
             state.zoom = _zoom;
@@ -74,13 +97,15 @@ class NavigateView extends WatchUi.View {
             state.tiles = _cache.nearest(_x, _y, SAVED_TILES, SAVED_BYTES);
             state.save();
         }
+        _link.turns.savePlace();
     }
 
     // Shows what the app showed when it was closed. The arrow is grey until there is a new position.
     // Returns when that was, in seconds, or 0.
     function restore() as Number {
         var state = new SavedState();
-        if (!state.load()) {
+        _northUp = !Switches.isOn(Switches.TURNING);
+        if (!Switches.isOn(Switches.SAVING) || !state.load()) {
             return 0;
         }
         setPosition(state.lat, state.lon, Position.QUALITY_NOT_AVAILABLE, null, null);
@@ -90,26 +115,215 @@ class NavigateView extends WatchUi.View {
         if (styles != null && state.zoom < styles.metresPerPixel.size()) {
             _zoom = state.zoom;
         }
-        _northUp = state.northUp;
+        _northUp = _northUp || state.northUp;
         return state.time;
     }
 
     function onLayout(dc as Dc) as Void {
         _screen = dc.getWidth();
-        _renderer = new MapRenderer(_cache, _screen);
+        if (Switches.isOn(Switches.PICTURE)) {
+            _renderer = new MapRenderer(_cache, _screen);
+        }
+    }
+
+    // Call when the back button is pressed on the map. Only a second press closes the app, because the first may
+    // be an accident.
+    function onBackButton() as Boolean {
+        if (_backButton || isClosing()) {
+            return close();
+        }
+        _backTime = System.getTimer();
+        WatchUi.requestUpdate();
+        return true;
+    }
+
+    private function isClosing() as Boolean {
+        var time = _backTime;
+        return time != null && System.getTimer() - time < CLOSE_MS;
+    }
+
+    // Closes the app because the person wants it.
+    // Tells the phone, so that it does not offer to open the app again. This closes the app as soon as the phone
+    // has heard it, or after a moment, or when this is called again.
+    function close() as Boolean {
+        if (_backButton) {
+            exit();
+            return true;
+        }
+        _backButton = true;
+        if (_link.sayGoodbye(method(:exit))) {
+            _clock.stop();
+            _clock.start(method(:exit), GOODBYE_MS, false);
+        } else {
+            exit();         // while recording, the watch leaves closing the app to the app
+        }
+        return true;
+    }
+
+    function exit() as Void {
+        System.exit();
+    }
+
+    // The info page covers the map, which goes on loading and following below it.
+    function openInfo() as Void {
+        _swipes++;
+        setInfoOpen(true);
+    }
+
+    // Returns false if it was not open.
+    function closeInfo() as Boolean {
+        var wasOpen = _infoOpen;
+        setInfoOpen(false);
+        return wasOpen;
+    }
+
+    function isInfoOpen() as Boolean {
+        return _infoOpen;
+    }
+
+    private function setInfoOpen(isOpen as Boolean) as Void {
+        if (isOpen != _infoOpen) {
+            _infoOpen = isOpen;
+            _link.setInfoOpen(isOpen);
+            WatchUi.requestUpdate();
+        }
+    }
+
+    function isAskingForWay() as Boolean {
+        return _link.wayBack.isAsking();
+    }
+
+    // Returns false if there is no question. isYes: whether the person wants to see a way back to the route.
+    function answerQuestion(isYes as Boolean) as Boolean {
+        if (!isAskingForWay()) {
+            return false;
+        }
+        chooseWay(isYes);
+        return true;
+    }
+
+    function tapQuestion(x as Number, y as Number) as Void {
+        var choice = _link.wayBack.tapped(x, y, _screen);
+        if (choice != null) {
+            chooseWay(choice == WayBack.YES);
+        }
+    }
+
+    // Asks for a way back without having been asked, or removes the one that is shown.
+    function toggleWay() as Void {
+        chooseWay(!_link.wayBack.hasWay());
+        closeInfo();
+    }
+
+    private function chooseWay(isYes as Boolean) as Void {
+        _link.wayBack.choose(isYes ? WayBack.YES : WayBack.NO);
+        onClock();                      // sends it, unless another request is on its way
+        WatchUi.requestUpdate();
+    }
+
+    private function notice() as String? {
+        var text = _link.wayBack.notice();
+        return text == null ? _link.notice() : text;
+    }
+
+    // Names and values in turn, the first value is the time.
+    private function infoTexts() as Array<String> {
+        var time = System.getClockTime();
+        var hour = time.hour;
+        if (!System.getDeviceSettings().is24Hour) {
+            hour = hour % 12 == 0 ? 12 : hour % 12;
+        }
+        var texts = [hour + ":" + time.min.format("%02d"),
+            _battery, batteryText()] as Array<String>;
+        texts.addAll(_link.infoLines);
+        return texts;
+    }
+
+    // Such as "82 %, 6.1 %/h", or only the level while the use is not known yet.
+    private function batteryText() as String {
+        var text = Math.round(System.getSystemStats().battery).format("%d") + " %";
+        var use = _batteryUse.perHour();
+        return use == null ? text : text + ", " + use.format("%.1f") + " %/h";
+    }
+
+    // Everything the info page shows in one text, to notice changes.
+    private function infoState() as String {
+        return infoTexts().toString() + _link.isInfoCurrent();
+    }
+
+    private function drawInfo(dc as Dc) as Void {
+        var texts = infoTexts();
+        var middle = dc.getWidth() / 2;
+        var axis = middle * 88 / 100;       // values are wider than names
+        var height = dc.getHeight();
+        var justify = Graphics.TEXT_JUSTIFY_VCENTER;
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(middle, height * 22 / 100, Graphics.FONT_NUMBER_MEDIUM, texts[0], justify | Graphics.TEXT_JUSTIFY_CENTER);
+        var step = texts.size() / 2 < MAX_INFO_LINES ? 11 : 10;
+        for (var i = 0; i < MAX_INFO_LINES && 2 * i + 2 < texts.size(); i++) {
+            var y = height * (41 + step * i) / 100;
+            dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(axis - 8, y, Graphics.FONT_XTINY, texts[2 * i + 1], justify | Graphics.TEXT_JUSTIFY_RIGHT);
+            // Grey values are old, like the arrow on the map. The battery is from the watch.
+            dc.setColor(i == 0 || _link.isInfoCurrent() ? Graphics.COLOR_WHITE : Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
+            // What fits to the right at this height of the round screen.
+            var fromMiddle = y - height / 2;
+            var room = Math.sqrt(height * height / 4 - fromMiddle * fromMiddle) + middle - axis - 16;
+            var value = texts[2 * i + 2];
+            var font = dc.getTextWidthInPixels(value, Graphics.FONT_TINY) > room ? Graphics.FONT_XTINY : Graphics.FONT_TINY;
+            dc.drawText(axis + 8, y, font, value, justify | Graphics.TEXT_JUSTIFY_LEFT);
+        }
+    }
+
+    function setLastRun(lastRun as Array<String>?) as Void {
+        _link.lastRun = lastRun;
+    }
+
+    function noteEnd() as Void {
+        LastRun.end(_backButton, isDark(), _compassOn, _swipes);
+    }
+
+    // Without a listener the watch may keep returning the same old compass reading, which Direction notices.
+    // But with one, a vivoactive 5 may close apps at random, without an error (forums.garmin.com, "App Quits
+    // Unexpectedly"). So there only is one while the person wants to see the compass itself.
+    private function setCompass(on as Boolean) as Void {
+        if (on != _compassOn) {
+            _compassOn = on;
+            Sensor.enableSensorEvents(on ? method(:onSensor) : null);
+        }
     }
 
     function onShow() as Void {
+        if (_backButton) {
+            return;         // back from the switches, only waiting for the goodbye
+        }
         _link.resume();
-        // Without a listener the watch may keep returning the same old compass reading.
-        Sensor.enableSensorEvents(method(:onSensor));
-        _direction.onCompass(Sensor.getInfo().heading);
+        setCompass(compassNorth() != null);
+        _direction.onCompass(heading());
         _direction.jump();
-        _clock.start(method(:onTick), TICK_MS, true);
+        if (!Switches.isOn(Switches.FAST_TIMER)) {
+            _ticksPerSecond = 1;
+        }
+        if (Switches.isOn(Switches.TIMER)) {        // without it there is no map, and nothing is current
+            _clock.start(method(:onTick), _ticksPerSecond == 1 ? 1000 : TICK_MS, true);
+        }
     }
 
     function onHide() as Void {
         stop();
+    }
+
+    // Without reading it, the app goes on as if the screen were on.
+    private function isDark() as Boolean {
+        return Switches.isOn(Switches.SCREEN_STATE) && System.getDisplayMode() == System.DISPLAY_MODE_OFF;
+    }
+
+    private function heading() as Float? {
+        return Switches.isOn(Switches.COMPASS) ? Sensor.getInfo().heading : null;
+    }
+
+    function openSwitches() as Void {
+        WatchUi.pushView(Switches.menu(), new SwitchesDelegate(self), WatchUi.SLIDE_IMMEDIATE);
     }
 
     function onSensor(info as Sensor.Info) as Void {
@@ -117,7 +331,7 @@ class NavigateView extends WatchUi.View {
     }
 
     function stop() as Void {
-        Sensor.enableSensorEvents(null);
+        setCompass(false);
         _clock.stop();
         _drawing.stop();
         _isDrawing = false;
@@ -130,6 +344,8 @@ class NavigateView extends WatchUi.View {
         _tileWidth = (Shapes.TILE_METRES * Math.cos(Math.toRadians(lat))).toFloat();
         _accuracy = accuracy;
         _positionTime = System.getTimer();
+        _speed.add(speed);
+        _link.walkingSpeed = _speed.average;
         _direction.onPosition(speed, course, _x, _y, _tileWidth);
         _located = true;
     }
@@ -146,7 +362,7 @@ class NavigateView extends WatchUi.View {
     }
 
     function toggleNorthUp() as Void {
-        _northUp = !_northUp;
+        _northUp = !_northUp || !Switches.isOn(Switches.TURNING);
         WatchUi.requestUpdate();
     }
 
@@ -191,11 +407,12 @@ class NavigateView extends WatchUi.View {
     // Looks for a new direction often, but only refreshes the screen when something has changed.
     function onTick() as Void {
         var wasOff = _isScreenOff;
-        _isScreenOff = System.getDisplayMode() == System.DISPLAY_MODE_OFF;
+        _isScreenOff = isDark();
         if (!hasPosition()) {
             _direction.onPositionLost();
         }
-        _direction.onCompass(Sensor.getInfo().heading);
+        setCompass(!_isScreenOff && compassNorth() != null);
+        _direction.onCompass(heading());
         if (_isScreenOff) {
             _direction.jump();
         } else if (_direction.tick()) {
@@ -203,11 +420,16 @@ class NavigateView extends WatchUi.View {
         }
         if (_isScreenOff != wasOff) {
             _link.setIdle(_isScreenOff);
+            if (_isScreenOff) {
+                setInfoOpen(false);     // a sleeve may have opened it, the map is what one expects to see
+            }
             // Going off, this leaves a black screen, because the watch shows its last picture for a
             // moment when it lights up again.
-            WatchUi.requestUpdate();
+            if (!_isScreenOff || Switches.isOn(Switches.BLACK_SCREEN)) {
+                WatchUi.requestUpdate();
+            }
         }
-        _ticks = (_ticks + 1) % TICKS_PER_SECOND;
+        _ticks = (_ticks + 1) % _ticksPerSecond;
         if (_ticks == 0) {
             onClock();
         } else {
@@ -216,13 +438,33 @@ class NavigateView extends WatchUi.View {
     }
 
     private function refresh() as Void {
+        if (_link.wayBack.version() != _shownWay && !_isScreenOff) {
+            WatchUi.requestUpdate();
+            return;
+        }
+        if (_infoOpen) {
+            if (!infoState().equals(_shownInfo)) {
+                WatchUi.requestUpdate();
+            }
+            return;
+        }
+        var renderer = _renderer;
+        if (renderer != null && renderer.isAdding()) {
+            return;     // the finished tile refreshes the screen in a moment
+        }
         if (!_isScreenOff && hasChanged()) {
             WatchUi.requestUpdate();
         }
     }
 
     function onClock() as Void {
+        LastRun.check(_isScreenOff, _compassOn, hasPosition() ? _accuracy : 0, _swipes);
+        _batteryUse.check();
         locator.check(_isScreenOff);
+        _link.wayBack.isPositionGood = hasPosition() && _accuracy >= Position.QUALITY_USABLE;
+        if (hasPosition()) {
+            _link.turns.follow(_x, _y, _tileWidth, _link.wayBack.isPositionGood, _isScreenOff);
+        }
         takeStyles();
         var renderer = _renderer;
         var styles = _styles;
@@ -256,8 +498,10 @@ class NavigateView extends WatchUi.View {
             || (compassNorth() != null && _direction.reading != _shownReading)
             || ((_x - _shownX) * scaleX()).abs() >= 1
             || ((_y - _shownY) * scaleY()).abs() >= 1
+            || System.getClockTime().min != _shownMinute
             || !same(status(), _shownStatus)
-            || !same(_link.notice(), _shownNotice);
+            || !same(_link.turns.state(), _shownTurn)
+            || !same(notice(), _shownNotice);
     }
 
     private function same(a as String?, b as String?) as Boolean {
@@ -273,7 +517,7 @@ class NavigateView extends WatchUi.View {
 
     function onDrawing() as Void {
         var renderer = _renderer as MapRenderer;
-        if (renderer.step() && !_isScreenOff) {
+        if (renderer.step() && !_isScreenOff && !_infoOpen) {
             WatchUi.requestUpdate();
         }
         if (!renderer.isBusy()) {
@@ -286,21 +530,45 @@ class NavigateView extends WatchUi.View {
         _shownX = _x;
         _shownY = _y;
         _hasTurned = false;
+        var minute = System.getClockTime().min;
+        if (minute != _shownMinute) {
+            _shownMinute = minute;
+            _shownTime = infoTexts()[0];
+        }
         _shownStatus = status();
         _shownReading = _direction.reading;
-        _shownNotice = _link.notice();
+        _shownNotice = notice();
+        _shownTurn = _link.turns.state();
+        _shownWay = _link.wayBack.version();
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
-        if (System.getDisplayMode() == System.DISPLAY_MODE_OFF) {
+        if (isDark()) {
+            return;
+        }
+        if (isAskingForWay()) {
+            _link.wayBack.drawQuestion(dc, _yes, _no);
+            return;
+        }
+        if (_infoOpen) {
+            _shownInfo = infoState();
+            drawInfo(dc);
             return;
         }
         if (_located && _renderer != null) {
-            (_renderer as MapRenderer).show(dc, _x, _y, scaleX(), _northUp ? 0.0 : -_direction.shown);
+            var angle = _northUp ? 0.0 : -_direction.shown;
+            (_renderer as MapRenderer).show(dc, _x, _y, scaleX(), angle);
+            _link.wayBack.draw(dc, _x, _y, scaleX(), scaleY(), angle);
+            var isTurning = hasPosition() && _link.turns.text() != null;
+            if (isTurning) {
+                _link.turns.drawCircle(dc, _x, _y, scaleX(), scaleY(), angle);
+            }
             drawPosition(dc);
-            drawNorth(dc);
-            if (_styles != null) {
+            if (isTurning) {
+                _link.turns.draw(dc, _northUp);     // in the place of the scale
+            } else if (_styles != null) {
                 drawScale(dc, _styles.scaleBar[_zoom]);
             }
+            drawNorth(dc);
         }
         var ring = compassNorth();
         var reading = _direction.reading;
@@ -313,17 +581,21 @@ class NavigateView extends WatchUi.View {
 
     // An arrow in walking direction, or where the watch points while standing. It is grey while the position is uncertain.
     private function drawPosition(dc as Dc) as Void {
-        var angle = _northUp ? _direction.shown : 0.0;
+        drawShape(dc, [[0, -16], [11, 12], [0, 6], [-11, 12]] as Array<Array<Number>>,
+            _northUp ? _direction.shown : 0.0, hasPosition() ? 0x00FF00 : 0xAAAAAA);
+    }
+
+    // Fills a shape with a black border. Its points count from the middle of the screen, around which it is turned.
+    private function drawShape(dc as Dc, shape as Array<Array<Number>>, angle as Float, color as Number) as Void {
         var cos = Math.cos(angle);
         var sin = Math.sin(angle);
-        var shape = [[0, -16], [11, 12], [0, 6], [-11, 12]] as Array<Array<Number>>;
         var points = [] as Array<Point2D>;
         for (var i = 0; i < shape.size(); i++) {
             var x = shape[i][0];
             var y = shape[i][1];
             points.add([dc.getWidth() / 2 + x * cos - y * sin, dc.getHeight() / 2 + x * sin + y * cos] as Point2D);
         }
-        dc.setColor(hasPosition() ? 0x00FF00 : 0xAAAAAA, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.fillPolygon(points);
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
@@ -346,18 +618,19 @@ class NavigateView extends WatchUi.View {
             (dc.getHeight() / 2 - radius * Math.cos(reading)).toNumber());
     }
 
-    // A red mark at the edge of the screen that points north.
+    // A red triangle at the edge of the screen that points north. It is slim, because one with equal sides seems
+    // to point elsewhere when it is turned, and small enough to fit into the ring of the compass and
+    // to stay clear of the scale.
     private function drawNorth(dc as Dc) as Void {
-        var angle = _northUp ? 0.0 : -_direction.shown;
-        var radius = dc.getWidth() / 2 - 10;
-        dc.setColor(0xFF0000, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(dc.getWidth() / 2 + radius * Math.sin(angle), dc.getHeight() / 2 - radius * Math.cos(angle), 7);
+        var tip = 3 - dc.getHeight() / 2;
+        drawShape(dc, [[0, tip], [8, tip + 23], [-8, tip + 23]] as Array<Array<Number>>,
+            _northUp ? 0.0 : -_direction.shown, 0xFF0000);
     }
 
     private function drawScale(dc as Dc, metres as Number) as Void {
         var half = metres / metresPerPixel() / 2;
         var x = dc.getWidth() / 2;
-        var y = dc.getHeight() - 26;
+        var y = dc.getHeight() - 21;
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.setPenWidth(2);
         dc.drawLine(x - half, y, x + half, y);
@@ -372,6 +645,9 @@ class NavigateView extends WatchUi.View {
     }
 
     private function status() as String? {
+        if (isClosing()) {
+            return _pressAgain;
+        }
         if (!hasPosition()) {
             return _waitingForGps;
         }
@@ -382,11 +658,15 @@ class NavigateView extends WatchUi.View {
         return _link.loadingVisible ? _loadingMap : null;
     }
 
+    // The time of day, and below it what the app is waiting for.
     private function drawStatus(dc as Dc) as Void {
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+        if (Switches.isOn(Switches.TIMER)) {        // without it the time would stand still
+            dc.drawText(dc.getWidth() / 2, 30, Graphics.FONT_TINY, _shownTime, Graphics.TEXT_JUSTIFY_CENTER);
+        }
         var text = _shownStatus;
         if (text != null) {
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
-            dc.drawText(dc.getWidth() / 2, 30, Graphics.FONT_XTINY, text,
+            dc.drawText(dc.getWidth() / 2, 30 + dc.getFontHeight(Graphics.FONT_TINY), Graphics.FONT_XTINY, text,
                 Graphics.TEXT_JUSTIFY_CENTER);
         }
     }
@@ -418,6 +698,13 @@ class NavigateDelegate extends WatchUi.InputDelegate {
     }
 
     function onTap(event as ClickEvent) as Boolean {
+        if (_view.isAskingForWay()) {
+            _view.tapQuestion(event.getCoordinates()[0], event.getCoordinates()[1]);
+            return true;
+        }
+        if (_view.isInfoOpen()) {
+            return true;
+        }
         var upper = event.getCoordinates()[1] < System.getDeviceSettings().screenHeight / 2;
         var now = System.getTimer();
         var before = _tapTime;
@@ -431,11 +718,47 @@ class NavigateDelegate extends WatchUi.InputDelegate {
         return true;
     }
 
-    function onKey(event as KeyEvent) as Boolean {
-        if (event.getKey() == WatchUi.KEY_ENTER) {
-            _view.toggleNorthUp();
+    // Unless it is handled here, a swipe to the right closes the app, which a sleeve can do on a walk.
+    function onSwipe(event as SwipeEvent) as Boolean {
+        if (_view.isAskingForWay()) {
+            return true;        // needs a clear answer
+        }
+        if (event.getDirection() == WatchUi.SWIPE_RIGHT) {
+            _view.openInfo();
             return true;
         }
-        return false;       // the back button closes the app
+        if (event.getDirection() == WatchUi.SWIPE_LEFT) {
+            return _view.closeInfo();
+        }
+        return false;
+    }
+
+    // For looking for errors, so it takes a swipe to the info page and a long touch there.
+    function onHold(event as ClickEvent) as Boolean {
+        if (_view.isInfoOpen()) {
+            _view.openSwitches();
+        }
+        return true;
+    }
+
+    function onKey(event as KeyEvent) as Boolean {
+        if (event.getKey() == WatchUi.KEY_ESC && (_view.answerQuestion(false) || _view.closeInfo())) {
+            return true;
+        }
+        if (event.getKey() == WatchUi.KEY_ESC) {
+            return _view.onBackButton();
+        }
+        if (event.getKey() == WatchUi.KEY_ENTER) {
+            if (_view.answerQuestion(true)) {
+                return true;
+            }
+            if (_view.isInfoOpen()) {
+                _view.toggleWay();
+            } else {
+                _view.toggleNorthUp();
+            }
+            return true;
+        }
+        return false;
     }
 }

@@ -154,6 +154,7 @@ class MapActivity : AppCompatActivity() {
             dataId = state.dataId
             map.reload()
         }
+        map.turns = app.turnGuide.result?.turns.orEmpty()
         if (map.centre == null) {
             val start = state.route?.lines?.first()?.first()
             val box = state.maps.firstOrNull()?.box
@@ -164,6 +165,7 @@ class MapActivity : AppCompatActivity() {
             }
         }
         findViewById<View>(R.id.show_route).isEnabled = state.route != null
+        findViewById<View>(R.id.legend_unrated).visibility = if (state.maps.all { it.file.isRated }) View.GONE else View.VISIBLE
         showStatus()
     }
 

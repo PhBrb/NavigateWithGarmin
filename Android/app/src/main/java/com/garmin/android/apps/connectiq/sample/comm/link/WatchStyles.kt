@@ -2,6 +2,7 @@ package com.garmin.android.apps.connectiq.sample.comm.link
 
 import com.garmin.android.apps.connectiq.sample.comm.map.Tiles
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * How the watch draws the map. The watch app knows only lines, areas, symbols and texts and gets everything
@@ -14,11 +15,12 @@ object WatchStyles {
     /** No class of shapes: the watch puts this symbol at the edge of the screen, where its compass sees north. */
     const val COMPASS_NORTH = 120
 
-    private val tables = PositionSource.values().flatMap { listOf(WatchOptions(it, false), WatchOptions(it, true)) }
-        .associateWith { options -> listOf(false, true).associateWith { StyleTable(it, options).bytes } }
+    // Made when needed, for any options. Several threads ask for them.
+    private val tables = ConcurrentHashMap<Pair<Boolean, WatchOptions>, ByteArray>()
 
     /** The table as the watch reads it. Older watch apps only know widths in pixels, not [inMetres]. */
-    fun bytes(inMetres: Boolean = true, options: WatchOptions = WatchOptions()) = tables.getValue(options).getValue(inMetres)
+    fun bytes(inMetres: Boolean = true, options: WatchOptions = WatchOptions()): ByteArray =
+        tables.getOrPut(inMetres to options) { StyleTable(inMetres, options).bytes }
 }
 
 private const val LINE = 0
@@ -54,6 +56,10 @@ private class StyleTable(private val inMetres: Boolean, options: WatchOptions) {
         line(2, WAYS, 0xFFAA00, 3)          // marked trail
         line(3, WAYS, 0xFF5500)             // path
         line(4, WAYS, 0xAA5500)             // track
+        hard(Tiles.DIFFICULT, 0xFFFFFF)     // path rated T3
+        hard(Tiles.ALPINE, 0xFFFF00)        // T4
+        hard(Tiles.EXTREME, 0x000000)       // T5, T6
+        hard(Tiles.FERRATA, 0x000000)
         for (kind in listOf(5, 17, 18, 22)) road(kind, 0x787878)    // minor road
         area(23, ROADS, 0x787878)           // square
         for (kind in listOf(6, 19, 20)) road(kind, 0x9C8430)        // major road
@@ -87,7 +93,8 @@ private class StyleTable(private val inMetres: Boolean, options: WatchOptions) {
         out.write(LAYERS)
         color(out, 0x000000)    // background
         // Seconds after which the watch asks for news, even if it has all tiles. The answer brings the position.
-        short(if (options.source == PositionSource.WATCH) 60 else 4)
+        // It is also how the phone notices that the app is gone, see Reopener.
+        short(if (options.source != PositionSource.WATCH) 4 else if (options.reopen) 30 else 60)
         out.write(1)            // zoom level at the start
         out.write(4)
         zoom(60, 50, 0)
@@ -119,6 +126,12 @@ private class StyleTable(private val inMetres: Boolean, options: WatchOptions) {
     }
 
     private fun line(kind: Int, layer: Int, color: Int, width: Int = 2) = add(kind, layer, LINE, color, width, emptyList())
+
+    /** Red edges. The [middle] is drawn after the planned route, so that it is seen there too. */
+    private fun hard(kind: Int, middle: Int) {
+        line(kind, WAYS, 0xFF0000, 6)
+        line(kind, TOP, middle, 2)
+    }
 
     private fun road(kind: Int, color: Int) {
         val width = Tiles.ROAD_WIDTHS.getValue(kind)

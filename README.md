@@ -5,15 +5,49 @@ the offline maps and streams the area around you to the watch. Made for the vív
 
 ## Use
 
-1. **Prepare a map on a PC.** Download an extract from [Geofabrik](https://download.geofabrik.de) and run
-   `python3 tools/prepare_map.py region.osm.pbf`. Add `--bbox west,south,east,north` for a
-   smaller area.
-2. **Copy the `.nwgmap` file to the phone**, into a folder such as `Download/Maps`.
-3. **In the phone app**, choose that folder and a GPX file. New maps in the folder are found automatically.
-4. **Open Navigate++ on the watch.** The phone can stay in your pocket.
+1. **Get a map in the phone app.** "Get a map" asks for a place or takes the route, downloads the data and makes the
+   map on the phone. After that no connection is needed. Use Wi-Fi: cities have 20 to 250 MB, regions up to several
+   hundred. The download is kept for 30 days for further maps of the same region, unless you
+   switch that off.
+2. **Add your GPX files.** The app keeps them all, and the selected one is shown. Tap it again to have only the map.
+3. **Open Navigate++ on the watch.** The phone can stay in your pocket.
 
-On the watch, tap twice on the upper half to zoom in and twice on the lower half to zoom out. The upper button switches
-between north up and walking direction up. The red dot marks north.
+The data comes from [BBBike](https://download.bbbike.org/osm/bbbike) for cities and
+[Geofabrik](https://download.geofabrik.de) for all other regions. They see which region is downloaded, but not the
+chosen area. A `.osm.pbf` file that is already on the phone works too.
+
+Maps can also be made on a PC, for example for areas that are too big for the phone: run
+`python3 tools/prepare_map.py region.osm.pbf`, with `--bbox west,south,east,north` for a smaller area. Copy the
+`.nwgmap` file into a folder on the phone, such as `Download/Maps`, and choose that folder in the app.
+
+### On the watch
+
+| What | How it works |
+|---|---|
+| Start | Open the phone app once, then open Navigate++ in the list of apps on the watch, or tap "Open on watch" in the phone app. The phone can stay in your pocket, but the phone app has to stay connected. |
+| Zoom | Tap twice quickly on the upper half of the screen to zoom in, or on the lower half to zoom out. There are four steps. A single tap does nothing, so you can use it to light up the screen. |
+| Turn the map | Press the upper button to switch between two views: the map turns so that your direction is up, or north stays up. |
+| More information | Swipe to the right to see the time, the battery of the watch and how much of it the watch has used per hour since you opened the app, the distance left on your route from the point on it that is closest to you, the distance travelled along the route, the time of arrival, and the sunset. The arrival uses your average speed over the last 20 seconds of walking. Swipe to the left or press the lower button to go back to the map. Grey values are old, because the phone did not answer. The battery use appears 10 minutes after opening the app, once the level has dropped. It counts everything the watch does, and starts again when you charge the watch. |
+| Close | Press the lower button while you see the map. The watch remembers the last place, the zoom and the map around you. |
+| Move the map | This is not possible. Your position is always in the middle. To look at other places, use "Show map on this phone". |
+| Arrow in the middle | This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points, or stays as it was if the compass gives nothing new. Green means that the position is current. Grey means that it is old or missing. |
+| Red triangle at the edge | It points north on the map. |
+| Activity | While the app is open, it records an activity, because covering the screen could otherwise close it. It always throws the recording away. |
+| Light blue ring at the edge | North according to the compass of the watch. It is only there if you switch it on under "Debug" in the phone app. If the triangle is inside the ring, both agree. |
+| Yellow line | The way from you back to the route. When you are more than 100 m away from the route, the watch vibrates and asks if it should show one. Press the upper button for yes or the lower one for no, or tap the answer. After a no, it asks again only once you have been back on the route. To get a way without being asked, or to remove it, swipe to the right and press the upper button. The way follows the roads and paths of the map, but the map does not know which of them are private, closed or on a bridge, so look before you follow it. It starts with a straight line to the nearest path, which may cross steep ground. It never uses paths rated T5 or T6 or via ferratas, uses T4 only if there is hardly another way and then says so, and avoids T3 a little. Paths without a rating count as normal ones. |
+| Lines with red edges | Difficult paths. A white middle means T3 on the hiking scale (demanding mountain hiking), a yellow middle T4 (alpine hiking), and a black middle T5, T6 or a via ferrata, a climbing route with steel cables. The middle also shows on your planned route. Volunteers enter these ratings in OpenStreetMap and many are missing, so a path without red edges can be dangerous too. Ice, damage and closures are not shown. Maps made with version 2.12 or older do not have these marks. |
+| Pink line | Your planned route. The legend of the map on the phone explains the other lines and symbols. |
+| Arrow with a distance | Where other paths leave your route, the watch vibrates about 40 m before and shows which way to go: one long vibration for left, two short ones for right. The picture shows the junction as you arrive from below, or with north up when the map has north up. Your way is pink with an arrow at its end, other paths are grey. On the map, a white circle is around the same place. The scale is hidden meanwhile. Turns that are up to 30 m apart share one picture and one series of vibrations, in the order of the turns. It appears from 200 m before. The watch keeps the turns, so this also works without the phone. There are none where the map has no path, while you are more than 40 m off the route, or when you walk it backwards. The map can be wrong or out of date, so look at the signs too. |
+| Bar at the bottom | The scale: 50, 100, 200 or 500 m, depending on the zoom. The two larger ones leave out details such as buildings. |
+| Time at the top | The time of day. |
+| "Press again to close" | You pressed the lower button. The app only closes when you press it again within three seconds, so that one press by accident does no harm. |
+| "Waiting for GPS" | There is no current position. Outdoors it can take a few minutes. The map shows the last known place. |
+| "Waiting for phone" | The phone does not answer. Check that Bluetooth is on, that Garmin Connect is running, and that the phone app does not say "Stopped". The map that is already on the watch stays visible. A number in brackets is an error code that helps to find the cause. |
+| "Loading map" | Parts of the map are on their way from the phone. |
+
+The phone app shows the same under "How to use the watch app".
+
+### On the phone
 
 "Show map on this phone" opens the same map and route on the phone, with the phone's own GPS. It works without
 the watch. Its legend explains the symbols and hides what you do not need, on the phone only.
@@ -29,6 +63,10 @@ the watch. Its legend explains the symbols and hides what you do not need, on th
 Android installs a new version over the old one only if both are signed with the same key and `versionCode` in
 `Android/gradle.properties` is higher. So raise it for every version you hand out, and build with the same
 `~/.android/debug.keystore` each time. The key does not belong in this repository.
+
+The phone app has its own version of the map script in `Android/.../make`. Both have to give the same tiles, which
+the tests of the app check with a map of an invented town. After a change to the script, run
+`python3 tools/tests/test_prepare_map.py --write-sample` and change the app until its tests pass again.
 
 [docs/FORMATS.md](docs/FORMATS.md) describes the map file and the messages.
 

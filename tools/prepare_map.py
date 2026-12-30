@@ -45,7 +45,7 @@ from bisect import bisect_left
 from collections import Counter
 from itertools import accumulate
 
-MAGIC = b"NWGMAP5\n"
+MAGIC = b"NWGMAP6\n"
 TILES_PER_DEG = 200          # tile size 0.005 degrees
 GRID = 255                   # coordinates inside a tile are 0..255
 BLOCK = 16                   # a block holds BLOCK x BLOCK tiles
@@ -64,6 +64,7 @@ TRAIL, PATH, TRACK, ROAD_MINOR, ROAD_MAJOR = 2, 3, 4, 5, 6
 WATER, WATER_AREA, RAIL, BARRIER, WOOD = 7, 8, 9, 10, 11
 AREA, POWER, BUILDING, OTHER, CYCLEWAY = 12, 13, 14, 15, 16
 MINOR_MEDIUM, MINOR_WIDE, MAJOR_MEDIUM, MAJOR_WIDE, FENCE, DRIVEWAY, SQUARE = 17, 18, 19, 20, 21, 22, 23
+DIFFICULT, ALPINE, EXTREME, FERRATA = 24, 25, 26, 27     # T3, T4, T5 and T6, via ferrata
 PEAK, HUT, DRINK, VIEW, SIGN, CAMP, PARKING, LANDMARK, CAVE, STOP, GATE = range(64, 75)
 
 # Drawn solid. Where the outline is not complete, a line of the other class is drawn instead.
@@ -82,6 +83,7 @@ CLASS_NAMES = {
     AREA: "other area", POWER: "power line", BUILDING: "building", OTHER: "other",
     CYCLEWAY: "cycle path", FENCE: "fence/hedge/wall", DRIVEWAY: "driveway/parking aisle",
     SQUARE: "square",
+    DIFFICULT: "difficult, T3", ALPINE: "difficult, T4", EXTREME: "difficult, T5/6", FERRATA: "via ferrata",
     MINOR_MEDIUM: "minor road, 8 m", MINOR_WIDE: "minor road, 13 m",
     MAJOR_MEDIUM: "major road, 14 m", MAJOR_WIDE: "major road, 21 m",
     PEAK: "peak/saddle", HUT: "hut/shelter", DRINK: "water source", VIEW: "viewpoint",
@@ -90,16 +92,23 @@ CLASS_NAMES = {
 }
 
 # Most important first. If a tile is too big for one message, the end is cut off.
-PRIORITY = ([TRAIL] + list(range(PEAK, GATE + 1)) +
+PRIORITY = ([FERRATA, EXTREME, ALPINE, DIFFICULT, TRAIL] + list(range(PEAK, GATE + 1)) +
             [PATH, TRACK, CYCLEWAY, ROAD_MINOR, MINOR_MEDIUM, MINOR_WIDE, ROAD_MAJOR, MAJOR_MEDIUM,
              MAJOR_WIDE, SQUARE, WATER, WATER_AREA, WOOD, RAIL, BARRIER, POWER, BUILDING, AREA, DRIVEWAY, FENCE, OTHER])
 RANK = {c: i for i, c in enumerate(PRIORITY)}
 
-PATH_VALUES = {"path", "footway", "steps", "bridleway", "via_ferrata"}
+PATH_VALUES = {"path", "footway", "steps", "bridleway", "via_ferrata", "ladder", "scramble", "demanding_path"}
 MAJOR_VALUES = {"motorway", "trunk", "primary", "secondary", "tertiary",
                 "motorway_link", "trunk_link", "primary_link", "secondary_link",
                 "tertiary_link"}
 HIKING_ROUTES = {"hiking", "foot", "walking"}
+FERRATA_ROUTES = {"via_ferrata", "ferrata"}
+
+# The hiking scale of the Swiss Alpine Club. T1 and T2 are not marked, just like ways without a rating.
+SAC_SCALE = {"demanding_mountain_hiking": DIFFICULT, "alpine_hiking": ALPINE,
+             "demanding_alpine_hiking": EXTREME, "difficult_alpine_hiking": EXTREME,
+             "T3": DIFFICULT, "T4": ALPINE, "T5": EXTREME, "T6": EXTREME}
+FERRATA_KEYS = ("via_ferrata_scale", "via_ferrata", "ferrata")
 
 POI_TAGS = {
     "natural": {"peak": PEAK, "saddle": PEAK, "volcano": PEAK, "spring": DRINK,
@@ -216,6 +225,20 @@ def classify_way(tags):
     if natural or landuse or "leisure" in tags:
         return AREA
     return OTHER
+
+
+def difficulty(tags):
+    """Class of a way that is a via ferrata or rated T3 or more, otherwise None. No rating does not mean easy."""
+    cai = tags.get("cai_scale", "")         # the scale of the Italian Alpine Club
+    if (tags.get("highway") == "via_ferrata" or "via_ferrata" in tags.get("sport", "").split(";")
+            or cai.startswith("EEA") or any(tags.get(key, "no") != "no" for key in FERRATA_KEYS)):
+        return FERRATA
+    found = [SAC_SCALE[v.strip()] for v in tags.get("sac_scale", "").split(";") if v.strip() in SAC_SCALE]
+    if tags.get("highway") in ("scramble", "demanding_path"):      # beyond walking, and rarely rated
+        found.append(ALPINE)
+    if not found and "sac_scale" not in tags and cai == "EE":
+        return DIFFICULT
+    return max(found, default=None)
 
 
 def area_class(tags):
@@ -944,9 +967,9 @@ class MapBuilder:
             if self._add(tx, ty, kind, pack_shape(kind, tx, ty, [(x, y)])):
                 self.counts[kind] += 1
 
-    def add_way(self, tags, positions, on_trail=False):
+    def add_way(self, tags, positions, on_trail=False, on_ferrata=False):
         useful = self.filter.apply(tags)
-        if not useful and not on_trail or is_out_of_sight(tags):
+        if not useful and not on_trail and not on_ferrata or is_out_of_sight(tags):
             return
         if len(positions) < 2:
             return
@@ -954,6 +977,10 @@ class MapBuilder:
             self._add_solid(SQUARE, [positions], [])
             return
         kind = classify_way(useful) if useful else OTHER
+        # The ways to and from a via ferrata may be in its relation too, but not as something that is just a path.
+        hard = FERRATA if on_ferrata and kind in (PATH, OTHER) else difficulty(tags) if "highway" in useful else None
+        if hard:                    # more important than being a marked trail
+            kind, on_trail = hard, False
         if kind in ROAD_WIDTHS:
             if self.roads is None:
                 self.roads = Roads(positions[0][0])
@@ -1045,7 +1072,7 @@ def build(source, target, tag_filter, eps_m=5.0, bbox=None):
     started = time.time()
     builder = MapBuilder(tag_filter, eps_m, bbox)
     timestamp = None
-    trails, inherited = set(), {}
+    trails, ferratas, inherited = set(), set(), {}
     areas, area_ways, outlines = [], {}, {}     # multipolygons that are drawn solid
     with open(source, "rb") as f:
         data = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
@@ -1065,6 +1092,8 @@ def build(source, target, tag_filter, eps_m=5.0, bbox=None):
             for tags, members in block.relations():
                 if tags.get("type") == "route" and tags.get("route") in HIKING_ROUTES:
                     trails.update(way for way, _ in members)
+                elif tags.get("type") == "route" and tags.get("route") in FERRATA_ROUTES:
+                    ferratas.update(way for way, _ in members)
                 elif tags.get("type") == "multipolygon":
                     useful = tag_filter.apply(tags)
                     if useful and area_class(useful) in SOLID:
@@ -1093,7 +1122,7 @@ def build(source, target, tag_filter, eps_m=5.0, bbox=None):
                         tags = {}           # the area has the same meaning, and knows its holes
                 if way in inherited and not useful:
                     tags = inherited[way]
-                builder.add_way(tags, positions, way in trails)
+                builder.add_way(tags, positions, way in trails, way in ferratas)
                 if ways % 200000 == 0:
                     print("   %d ways read" % ways, flush=True)
         for tags, members in areas:

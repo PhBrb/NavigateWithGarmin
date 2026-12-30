@@ -33,15 +33,26 @@ object Tiles {
     /** Width in metres. Roads are drawn as bands together with their pavements and cycle paths. */
     val ROAD_WIDTHS = mapOf(5 to 4, 17 to 8, 18 to 13, DRIVEWAY to 4, 6 to 9, 19 to 14, 20 to 21)
 
+    /** Paths rated T3, paths rated T4, those rated T5 or T6, and via ferratas. */
+    const val DIFFICULT = 24
+    const val ALPINE = 25
+    const val EXTREME = 26
+    const val FERRATA = 27
+    val HARD = setOf(DIFFICULT, ALPINE, EXTREME, FERRATA)
+
     /** Filled areas: lakes, forests, buildings and squares. */
     val SOLID = setOf(8, 11, BUILDING, SQUARE)
 
+    /** The route, trails, paths, tracks, cycle paths and roads. */
+    private val ROADS = setOf(ROUTE, 2, 3, 4, 5, 6, 16, 17, 18, 19, 20) + HARD
+
     fun isDetail(kind: Int) = kind in DETAILS
 
-    /** Roads of all widths share one entry in the legend. */
+    /** Roads of all widths share one entry in the legend, and so do all paths beyond T4. */
     fun legendKind(kind: Int) = when (kind) {
         17, 18, DRIVEWAY, SQUARE -> 5
         19, 20 -> 6
+        FERRATA -> EXTREME
         else -> kind
     }
 
@@ -126,6 +137,13 @@ object Tiles {
                 out.write(tile, start - 2, size)
             }
         }
+        return out.toByteArray()
+    }
+
+    /** Only the route, roads and paths of [tile]. */
+    fun roads(tile: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream()
+        forEachShape(tile) { kind, start, count -> if (kind in ROADS) out.write(tile, start - 2, 2 + 2 * count) }
         return out.toByteArray()
     }
 
