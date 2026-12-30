@@ -28,7 +28,7 @@ class Turns {
     private const SMALL = 39;
     private const LARGE = 45;               // for several turns
     private const HEAD = 15;
-    private const BOTTOM = 82;              // percent of the height
+    private const BOTTOM = 60;              // from the lower edge, just above the scale
     private const SIZE = 115.0;             // of the points, see HintPicture.kt
     private const MAX_PARTS = 8;            // of a vibration, the watch allows no more
 
@@ -488,7 +488,7 @@ class Turns {
         var radius = _data[offset + 6] > 1 ? LARGE : SMALL;
         var width = dc.getWidth();
         var font = Graphics.FONT_SMALL;
-        var y = BOTTOM * dc.getHeight() / 100 - radius;
+        var y = dc.getHeight() - BOTTOM - radius;
         var textWidth = dc.getTextWidthInPixels(text, font);
         var left = (width - textWidth - 2 * radius - 14) / 2;
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
