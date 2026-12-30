@@ -10,12 +10,16 @@ class Symbol {
     var y as Float;
     private var _style as Style;
     private var _text as String?;
+    var picture as BufferedBitmap?;     // null if draw is needed
+    var middle as Number;
 
     function initialize(style as Style, atX as Float, atY as Float, text as String?) {
         _style = style;
         x = atX;
         y = atY;
         _text = text;
+        picture = text == null ? style.picture() : null;
+        middle = style.middle;
     }
 
     function draw(dc as Dc, screenX as Number, screenY as Number) as Void {
@@ -461,11 +465,24 @@ class MapRenderer {
             :transform => transform,
             :filterMode => Graphics.FILTER_MODE_BILINEAR
         });
-        for (var i = 0; i < _symbols.size(); i++) {
-            var symbol = _symbols[i];
+        var right = dc.getWidth() + 10;
+        var bottom = dc.getHeight() + 10;
+        var symbols = _symbols;
+        var count = symbols.size();
+        for (var i = 0; i < count; i++) {
+            var symbol = symbols[i];
             var screenX = (left + cos * symbol.x - sin * symbol.y).toNumber();
+            if (screenX <= -10 || screenX >= right) {
+                continue;
+            }
             var screenY = (top + sin * symbol.x + cos * symbol.y).toNumber();
-            if (screenX > -10 && screenX < dc.getWidth() + 10 && screenY > -10 && screenY < dc.getHeight() + 10) {
+            if (screenY <= -10 || screenY >= bottom) {
+                continue;
+            }
+            var picture = symbol.picture;
+            if (picture != null) {
+                dc.drawBitmap(screenX - symbol.middle, screenY - symbol.middle, picture);
+            } else {
                 symbol.draw(dc, screenX, screenY);
             }
         }

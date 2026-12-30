@@ -311,6 +311,7 @@ class NavigateView extends WatchUi.View {
 
     function onShow() as Void {
         Steps.event("Map shown");
+        LastRun.onShown();
         if (_backButton) {
             return;         // back from the switches, only waiting for the goodbye
         }
@@ -328,6 +329,9 @@ class NavigateView extends WatchUi.View {
 
     function onHide() as Void {
         Steps.event("Map hidden");
+        if (!_backButton) {
+            LastRun.onHidden(_isScreenOff, _compassOn, _swipes);
+        }
         stop();
     }
 

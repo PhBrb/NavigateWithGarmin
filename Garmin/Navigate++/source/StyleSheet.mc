@@ -1,5 +1,6 @@
 import Toybox.Graphics;
 import Toybox.Lang;
+import Toybox.System;
 
 // The types of styles.
 module Draw {
@@ -18,6 +19,11 @@ class Style {
     var width as Number;
     var inMetres as Boolean;        // the width is in units of 0.1 m on the ground, not in pixels
     var parts as Array<Part> = [] as Array<Part>;
+
+    // A symbol as a small picture with its place in the middle, because placing that is much faster than drawing the
+    // parts each time. All symbols together take a few kB of the graphics pool, so the pictures are kept.
+    private var _picture as BufferedBitmap?;
+    var middle as Number = 0;
 
     function initialize(reader as ByteReader) {
         var flags = reader.byte();
@@ -39,6 +45,31 @@ class Style {
         }
         var result = (width / 10.0 / metresPerPixel + 0.5).toNumber();
         return result < 2 ? 2 : result;
+    }
+
+    // Null if there is no memory for it, then the parts have to be drawn.
+    function picture() as BufferedBitmap? {
+        if (_picture == null) {
+            for (var i = 0; i < parts.size(); i++) {
+                var reach = parts[i].reach();
+                middle = reach > middle ? reach : middle;
+            }
+            try {
+                var size = 2 * middle + 1;
+                var picture = Graphics.createBufferedBitmap({ :width => size, :height => size,
+                    :alphaBlending => Graphics.ALPHA_BLENDING_FULL }).get() as BufferedBitmap?;
+                if (picture != null) {
+                    var dc = picture.getDc();
+                    dc.setColor(Graphics.COLOR_TRANSPARENT, Graphics.COLOR_TRANSPARENT);
+                    dc.clear();
+                    draw(dc, middle, middle);
+                }
+                _picture = picture;
+            } catch (e) {
+                System.println("No picture of a symbol: " + e.getErrorMessage());
+            }
+        }
+        return _picture;
     }
 
     function draw(dc as Dc, x as Number, y as Number) as Void {
@@ -63,6 +94,19 @@ class Part {
         for (var i = 0; i < count; i++) {
             _points.add(reader.signedByte());
         }
+    }
+
+    // How far it may extend from the place of the symbol, in pixels.
+    function reach() as Number {
+        var reach = 0;
+        for (var i = 0; i < _points.size(); i++) {
+            var value = _points[i].abs();
+            reach = value > reach ? value : reach;
+        }
+        if (_shape >= 2) {
+            reach = (_points[0].abs() > _points[1].abs() ? _points[0].abs() : _points[1].abs()) + _points[2];
+        }
+        return reach + _width / 2 + 2;
     }
 
     function draw(dc as Dc, x as Number, y as Number) as Void {

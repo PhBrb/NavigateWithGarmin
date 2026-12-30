@@ -106,8 +106,9 @@ before. how: 0 crashed, 1 back button, 2 closed by the watch. ran and ago are se
 last full minute. flags: 1 screen off, 2 compass on, 4 opened from a glance, and from 8 on a bit for each part
 that was switched off for a test, in the order of `Switches.mc`. Bits 24 to 26 are
 1 plus the type of the recorded activity in the order of `Recording.mc`, or 0 without one. swipes counts swipes to the right.
-With it comes `d=pulse,screen,quality,battery,memory`: seconds since the last pulse (-1 for none) and since the screen
-went on or off, GPS quality 0 to 4, percent, and kB. Without a wrist there is no pulse.
+With it comes `d=pulse,screen,quality,battery,memory,hidden`: seconds since the last pulse (-1 for none) and since the screen
+went on or off, GPS quality 0 to 4, percent, kB, and seconds the app was in the background, or 0. Older
+watch apps leave out the last one. Without a wrist there is no pulse.
 If the person did not close the app, `s=step|step|...` may follow with readable texts about its last steps, the newest first.
 
 When the person closes the app with the back button, it says goodbye: a web request with `b=1`, or the message `["b"]`.
