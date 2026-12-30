@@ -187,15 +187,19 @@ class WayBack {
         dc.setPenWidth(1);
     }
 
-    // Covers the screen with the question. The marks at the edge are beside the two buttons.
-    function drawQuestion(dc as Dc, yes as String, no as String) as Void {
+    function question() as String {
+        return _text;
+    }
+
+    // Covers the screen with a question. The marks at the edge are beside the two buttons.
+    function drawQuestion(dc as Dc, text as String, yes as String, no as String) as Void {
         var width = dc.getWidth();
         var height = dc.getHeight();
         var center = Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER;
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         // The first line is the one with the least room on a round screen.
-        var font = dc.getTextWidthInPixels(_text, Graphics.FONT_TINY) > width * 72 / 100 ? Graphics.FONT_XTINY : Graphics.FONT_TINY;
-        dc.drawText(width / 2, height * 29 / 100, font, _text, center);
+        var font = dc.getTextWidthInPixels(text, Graphics.FONT_TINY) > width * 72 / 100 ? Graphics.FONT_XTINY : Graphics.FONT_TINY;
+        dc.drawText(width / 2, height * 29 / 100, font, text, center);
         var colors = [0x00AA00, 0x555555] as Array<Number>;
         var texts = [yes, no] as Array<String>;
         for (var i = 0; i < 2; i++) {

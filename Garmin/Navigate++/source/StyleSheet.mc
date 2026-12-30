@@ -93,6 +93,7 @@ class StyleSheet {
     private const VERSION = 1;
     private const CLASSES = 128;
     private const COMPASS_NORTH = 120;
+    private const ROUTE = 1;
 
     var background as Number;
     var checkSeconds as Number;
@@ -113,6 +114,13 @@ class StyleSheet {
 
     // For each layer, first to last, the style of every class or null.
     var layers as Array<Array<Style?>> = [] as Array<Array<Style?>>;
+
+    // Call before drawing with these styles.
+    function hideRoute() as Void {
+        for (var i = 0; i < layers.size(); i++) {
+            layers[i][ROUTE] = null;
+        }
+    }
 
     // Finds out which part of a tile each layer has to look at.
     function rangesOf(data as ByteArray) as Array<Number> {

@@ -362,6 +362,18 @@ class MapAndRouteTest {
     }
 
     @Test
+    fun noticesAStartOnTheWayBack() {
+        val route = routeOf(0 to 0, 1000 to 0, 0 to 0)
+        assertEquals(listOf(1400, 1430, 550, 200, 0), walk(RouteProgress(route), 600 to 5, 570 to 5, 550 to 5, 200 to 5, 0 to 0))
+        // The same for somebody who turns back early, and out again.
+        val progress = RouteProgress(route)
+        assertEquals(listOf(2000, 1400, 550, 500, 1450, 1400), walk(progress, 0 to 0, 600 to 5, 550 to 5, 500 to 5, 550 to 5, 600 to 5))
+        // Without a way back on the same path, one really walks backwards, and later forward again.
+        val oneWay = RouteProgress(routeOf(0 to 0, 1000 to 0, 1000 to 300, 0 to 300))
+        assertEquals(listOf(2300, 1700, 1800, 2100, 2000, 1700), walk(oneWay, 0 to 0, 600 to 0, 500 to 0, 200 to 0, 300 to 0, 600 to 0))
+    }
+
+    @Test
     fun startsALoopAtItsStartAndEndsItAtItsEnd() {
         val loop = routeOf(0 to 0, 1000 to 0, 1000 to 1000, 0 to 1000, 0 to 0)
         val progress = RouteProgress(loop)

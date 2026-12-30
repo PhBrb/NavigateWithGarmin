@@ -31,6 +31,7 @@ class PhoneLink {
     private const WAY_LEVEL = 7;            // instead of a level, asks for the way back to the route
     private const WAY_RETRY_MS = 4000;
     private const TURNS_LEVEL = 6;          // instead of a level, asks for the turns of the route
+    private const ENDED_LEVEL = 5;          // instead of a level, tells which route is finished
 
     private const PROBE_TIMEOUT_MS = 8000;
     private const PROBE_PAUSE_MS = 60000;   // doubles with every failure in a row
@@ -75,6 +76,7 @@ class PhoneLink {
 
     var styles as StyleSheet?;
     private var _styleBytes as ByteArray?;
+    private var _isRouteHidden as Boolean = false;
 
     // A text from the phone and the time until which it is shown.
     private var _notice as String?;
@@ -125,6 +127,9 @@ class PhoneLink {
         _visible = visible;
         _level = level;
         var now = System.getTimer();
+        if (_styleBytes != null && turns.isEnded() != _isRouteHidden) {
+            makeStyles(_styleBytes as ByteArray);
+        }
         if (now - _notBefore < 0) {
             return;
         }
@@ -144,6 +149,16 @@ class PhoneLink {
             return;
         }
         _isProbing = false;
+        var ended = turns.endToTell();
+        if (ended != null && connected && _dataId != 0) {
+            turns.onTelling();
+            _waiting = _useWeb;         // an older phone app ignores it as a message
+            _notBefore = now + (_useWeb ? TIMEOUT_MS : WAY_RETRY_MS);
+            var news = header(ENDED_LEVEL, located);
+            news.add(ended);
+            ask(news);
+            return;
+        }
         var answer = wayBack.answerToSend();
         if (answer != null && located && _dataId != 0) {
             wayBack.onSent();
@@ -316,6 +331,17 @@ class PhoneLink {
         return found;
     }
 
+    // The view notices new styles and draws the map again.
+    private function makeStyles(bytes as ByteArray) as Void {
+        var sheet = new StyleSheet(bytes);
+        _isRouteHidden = turns.isEnded();
+        if (_isRouteHidden) {
+            sheet.hideRoute();
+        }
+        styles = sheet;
+        _styleBytes = bytes;
+    }
+
     // Adds what this knows, or returns false if the phone has not answered yet.
     function saveTo(state as SavedState) as Boolean {
         var bytes = _styleBytes;
@@ -331,11 +357,10 @@ class PhoneLink {
     // If the phone has other data by now, its first answer replaces all this.
     function restore(state as SavedState) as Void {
         try {
-            styles = new StyleSheet(state.styles);
+            makeStyles(state.styles);
         } catch (e) {
             return;
         }
-        _styleBytes = state.styles;
         _dataId = state.dataId;
         _useWeb = canChange() ? state.useWeb : Switches.isOn(Switches.WEB);
         _hasWorked = true;
@@ -496,9 +521,8 @@ class PhoneLink {
         }
         var dataId = data[1] as Number;
         if (type.equals("s")) {
-            var bytes = decode(data[2] as String);
-            styles = new StyleSheet(bytes);
-            _styleBytes = bytes;
+            turns.onData(dataId);
+            makeStyles(decode(data[2] as String));
             _dataId = dataId;
             _cache.clear();
             _onTile.invoke(null);
@@ -528,6 +552,9 @@ class PhoneLink {
                 var part = data[4] as String;
                 turns.onPart(dataId, data[2] as Number, data[3] as Number, part.length() > 0 ? decode(part) : []b);
             }
+        } else if (type.equals("e")) {
+            turns.onTold();
+            _nextCheck = System.getTimer();     // the phone has other data in a moment
         } else if (type.equals("r")) {
             // The phone sends this by itself, so it does not tell whether the watch reaches the phone.
             connected = true;

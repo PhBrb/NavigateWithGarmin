@@ -253,7 +253,7 @@ class WatchService : Service() {
             return
         }
         if (request.tiles.isEmpty() && request.dataId == dataId() && !request.wantsInfo &&
-            request.wayAnswer == null && request.turnsFrom == null) {
+            request.wayAnswer == null && request.turnsFrom == null && request.endedRoute == null) {
             app.infoPage.onPosition(app.library.state.route, request.position)
             showActive()
             val way = wayFor(request)
@@ -293,6 +293,14 @@ class WatchService : Service() {
     private fun messageFor(request: Protocol.Request, byMessage: Boolean): List<Any> {
         app.infoPage.onPosition(app.library.state.route, request.position)
         val dataId = dataId()
+        val ended = request.endedRoute
+        if (ended != null) { // also if the maps have changed since then
+            app.library.state.route?.takeIf { TurnGuide.routeId(it) == ended }?.let {
+                app.infoPage.forget()
+                app.library.finishRoute(it)
+            }
+            return Protocol.endedMessage(dataId)
+        }
         val wayAnswer = request.wayAnswer
         if (wayAnswer != null && request.dataId == dataId) {
             app.wayGuide.onAnswer(wayAnswer)

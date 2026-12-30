@@ -92,6 +92,14 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
         load()
     }
 
+    /** Selects no route, unless another one than [route] was selected meanwhile. */
+    fun finishRoute(route: Route) = worker.execute {
+        if (state.route === route) {
+            routes.select(null)
+            load()
+        }
+    }
+
     fun removeRoute(fileName: String) = worker.execute {
         routes.remove(fileName)
         load()

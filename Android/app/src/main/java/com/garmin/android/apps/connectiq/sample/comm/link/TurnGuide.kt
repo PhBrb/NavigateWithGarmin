@@ -12,7 +12,8 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * Finds the turns of the selected route once and gives them to the watch, which then needs no phone to announce them.
+ * Finds the turns of the selected route once and gives them to the watch, together with the line of the route. The
+ * watch then needs no phone to announce them, and to notice the destination.
  *
  * [tile] returns the map of a tile, [inBackground] runs the search, and [onChange] is called from there when it is
  * done. Can be used on any thread.
@@ -26,6 +27,7 @@ class TurnGuide(
     private var mapsId = 0
     private var number = 0                      // counts searches, so that one that is no longer needed ends itself
     private var bytes: ByteArray? = NOTHING     // null while searching
+    private var line: ByteArray? = NOTHING      // the same without turns
 
     /** For the phone's own screen. Null while searching, without a route, or if the search failed. */
     @get:Synchronized
@@ -41,7 +43,10 @@ class TurnGuide(
         result = null
         val search = ++number
         bytes = if (route == null) NOTHING else null
+        line = bytes
         if (route != null) inBackground {
+            val line = encode(route, emptyList())
+            onLine(search, line)
             val found = try {
                 Turns(tile, { isOutdated(search) }).find(route)
             } catch (e: OutOfMemoryError) {
@@ -49,12 +54,17 @@ class TurnGuide(
             } catch (e: RuntimeException) { // a damaged map must not end the app
                 null
             }
-            if (onFound(search, found, if (found == null) NOTHING else encode(route, found.hints))) onChange()
+            if (onFound(search, found, if (found == null) line else encode(route, found.hints))) onChange()
         }
     }
 
     @Synchronized
     private fun isOutdated(search: Int) = search != number
+
+    @Synchronized
+    private fun onLine(search: Int, encoded: ByteArray) {
+        if (search == number) line = encoded
+    }
 
     @Synchronized
     private fun onFound(search: Int, found: Turns.Result?, encoded: ByteArray): Boolean {
@@ -70,7 +80,7 @@ class TurnGuide(
      */
     fun message(dataId: Int, route: Route?, mapsId: Int, offset: Int, isOn: Boolean, encode: (ByteArray) -> String): List<Any> {
         prepare(route, mapsId)
-        val all = if (isOn) synchronized(this) { bytes } else NOTHING
+        val all = synchronized(this) { if (isOn) bytes else line }
         val from = offset.coerceIn(0, all?.size ?: 0)
         val part = all?.copyOfRange(from, minOf(from + MESSAGE_BYTES, all.size)) ?: NOTHING
         return listOf("n", dataId, all?.size ?: -1, from, encode(part))
@@ -91,15 +101,9 @@ class TurnGuide(
 
         private class Point(val x: Int, val y: Int, val along: Int)
 
-        /** The line of the route and its hints as docs/FORMATS.md describes them. Without turns there is nothing to send. */
+        /** The line of the route and its hints as docs/FORMATS.md describes them. */
         fun encode(route: Route, hints: List<Turns.Hint>): ByteArray {
-            if (hints.isEmpty()) return NOTHING
-            var tolerance = 4.0
-            var points = pointsOf(route, tolerance)
-            while (points.size > MAX_POINTS && tolerance < 1000) {
-                tolerance *= 1.5
-                points = pointsOf(route, tolerance)
-            }
+            val points = pointsFor(route)
             val out = ByteArrayOutputStream()
             fun write(value: Int, count: Int) {
                 for (i in count - 1 downTo 0) out.write(value shr 8 * i)
@@ -127,6 +131,22 @@ class TurnGuide(
                 }
             }
             return out.toByteArray()
+        }
+
+        /** How the watch names a route whose destination it has reached. Independent of the maps. */
+        fun routeId(route: Route): Int = pointsFor(route).let {
+            val middle = it[it.size / 2]
+            middle.x xor middle.y xor it.last().along
+        }
+
+        private fun pointsFor(route: Route): List<Point> {
+            var tolerance = 4.0
+            var points = pointsOf(route, tolerance)
+            while (points.size > MAX_POINTS && tolerance < 1000) {
+                tolerance *= 1.5
+                points = pointsOf(route, tolerance)
+            }
+            return points
         }
 
         private fun pointsOf(route: Route, tolerance: Double): List<Point> {

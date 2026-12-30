@@ -12,9 +12,9 @@ import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.CompoundButton
 import android.widget.LinearLayout
-import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
@@ -215,10 +215,10 @@ class MainActivity : AppCompatActivity() {
         list.removeAllViews()
         for (entry in state.routes) {
             val row = layoutInflater.inflate(R.layout.row_route, list, false)
-            row.findViewById<RadioButton>(R.id.row_route).apply {
+            row.findViewById<CheckBox>(R.id.row_route).apply {
                 text = getString(R.string.route_info, entry.name, entry.lengthMetres / 1000)
                 tag = entry.fileName
-                // Unlike other radio buttons, the marked one can be tapped to have no route.
+                // At most one is marked. Tapping that one leaves no route.
                 setOnClickListener {
                     markRoute(if (markedRoute == entry.fileName) null else entry.fileName)
                     app.library.selectRoute(markedRoute)
@@ -243,7 +243,7 @@ class MainActivity : AppCompatActivity() {
         markedRoute = fileName
         val list = findViewById<LinearLayout>(R.id.routes)
         for (i in 0 until list.childCount) {
-            list.getChildAt(i).findViewById<RadioButton>(R.id.row_route).apply { isChecked = tag == fileName }
+            list.getChildAt(i).findViewById<CheckBox>(R.id.row_route).apply { isChecked = tag == fileName }
         }
         findViewById<TextView>(R.id.route_status).setText(when {
             list.childCount == 0 -> R.string.route_empty

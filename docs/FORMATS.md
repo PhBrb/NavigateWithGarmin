@@ -120,7 +120,8 @@ with texts that the watch shows below its battery, up to five lines. speed is th
 
 After the tiles on the screen, the watch asks for the turns of the route, once for every dataId: `q=4,dataId,6,px,py,offset`.
 The answer is `["n",dataId,total,offset,bytes]` with a part of the bytes in Base64, from offset on. The watch asks for the
-next part until it has total bytes. total is -1 while the phone is still looking for the turns, and 0 if there are none.
+next part until it has total bytes. total is -1 while the phone is still looking for the turns, and 0 without a route. If there
+are no turns or they are switched off, only the points come.
 
 | Bytes | Meaning |
 |---|---|
@@ -147,6 +148,14 @@ The watch stores the bytes. It finds its place on the line by itself, so it anno
 after it was closed. The phone finds the turns in `Turns.kt`: it follows the route on the paths of the map, connected as for
 the way back, and takes the places where another path leaves them. A turn of less than 35 degrees only counts if
 another path goes in nearly the same direction. A turn that the line of the route itself does not make is left out.
+
+### The destination
+
+The watch notices the destination with the same line: 20 m or less are left, and it has walked 300 m along the route, or half
+of a shorter one, the last 50 m of them without a jump to another part.
+It asks whether to remove the route, and after a yes it hides the route and tells the phone with `q=4,dataId,5,px,py,id`, also hours later if the phone was away. id is the
+x of the point number n / 2, counted from 0, its y, and the distance at the last point in decimetres, combined with xor. If this
+is still the selected route, the phone selects none. The answer is `["e",dataId]`. Until then the watch asks again.
 
 ### The way back to the route
 

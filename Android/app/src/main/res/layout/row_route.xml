@@ -5,7 +5,7 @@
     android:gravity="center_vertical">
 
     <!-- All rows have the same id, so Android must not restore the state of one for another. -->
-    <RadioButton
+    <CheckBox
         android:id="@+id/row_route"
         android:layout_width="0dp"
         android:layout_height="wrap_content"

@@ -63,6 +63,7 @@ class NavigateView extends WatchUi.View {
     private var _shownNotice as String?;
     private var _shownTurn as String?;
 
+    private var _arrived as String;
     private var _pressAgain as String;
     private var _waitingForGps as String;
     private var _waitingForPhone as String;
@@ -71,6 +72,7 @@ class NavigateView extends WatchUi.View {
     private var _yes as String;
     private var _no as String;
     private var _shownWay as Number = 0;
+    private var _shownArrival as Boolean = false;
 
     function initialize() {
         View.initialize();
@@ -78,6 +80,7 @@ class NavigateView extends WatchUi.View {
         _direction = new Direction();
         _cache = new TileCache();
         _link = new PhoneLink(_cache, method(:onTile), locator.method(:onPhoneFix));
+        _arrived = WatchUi.loadResource(Rez.Strings.Arrived) as String;
         _pressAgain = WatchUi.loadResource(Rez.Strings.PressAgain) as String;
         _waitingForGps = WatchUi.loadResource(Rez.Strings.WaitingForGps) as String;
         _waitingForPhone = WatchUi.loadResource(Rez.Strings.WaitingForPhone) as String;
@@ -193,23 +196,30 @@ class NavigateView extends WatchUi.View {
         }
     }
 
-    function isAskingForWay() as Boolean {
-        return _link.wayBack.isAsking();
+    function isAsking() as Boolean {
+        return _link.turns.isAsking() || _link.wayBack.isAsking();
     }
 
-    // Returns false if there is no question. isYes: whether the person wants to see a way back to the route.
+    // Returns false if there is no question. The one at the destination comes before the one about a way back.
     function answerQuestion(isYes as Boolean) as Boolean {
-        if (!isAskingForWay()) {
+        if (!isAsking()) {
             return false;
         }
-        chooseWay(isYes);
+        _backTime = null;               // this press does not count for closing the app
+        if (_link.turns.isAsking()) {
+            _link.turns.choose(isYes);
+            onClock();                  // hides the route
+            WatchUi.requestUpdate();
+        } else {
+            chooseWay(isYes);
+        }
         return true;
     }
 
     function tapQuestion(x as Number, y as Number) as Void {
         var choice = _link.wayBack.tapped(x, y, _screen);
         if (choice != null) {
-            chooseWay(choice == WayBack.YES);
+            answerQuestion(choice == WayBack.YES);
         }
     }
 
@@ -467,7 +477,7 @@ class NavigateView extends WatchUi.View {
     }
 
     private function refresh() as Void {
-        if (_link.wayBack.version() != _shownWay && !_isScreenOff) {
+        if ((_link.wayBack.version() != _shownWay || _link.turns.isAsking() != _shownArrival) && !_isScreenOff) {
             WatchUi.requestUpdate();
             return;
         }
@@ -579,13 +589,14 @@ class NavigateView extends WatchUi.View {
         _shownNotice = notice();
         _shownTurn = _link.turns.state();
         _shownWay = _link.wayBack.version();
+        _shownArrival = _link.turns.isAsking();
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.clear();
         if (isDark()) {
             return;
         }
-        if (isAskingForWay()) {
-            _link.wayBack.drawQuestion(dc, _yes, _no);
+        if (isAsking()) {
+            _link.wayBack.drawQuestion(dc, _shownArrival ? _arrived : _link.wayBack.question(), _yes, _no);
             return;
         }
         if (_infoOpen) {
@@ -752,7 +763,7 @@ class NavigateDelegate extends WatchUi.InputDelegate {
 
     function onTap(event as ClickEvent) as Boolean {
         Steps.event("Touch");
-        if (_view.isAskingForWay()) {
+        if (_view.isAsking()) {
             _view.tapQuestion(event.getCoordinates()[0], event.getCoordinates()[1]);
             return true;
         }
@@ -775,7 +786,7 @@ class NavigateDelegate extends WatchUi.InputDelegate {
     // Unless it is handled here, a swipe to the right closes the app, which a sleeve can do on a walk.
     function onSwipe(event as SwipeEvent) as Boolean {
         Steps.event("Swipe " + (["up", "right", "down", "left"] as Array<String>)[event.getDirection()]);
-        if (_view.isAskingForWay()) {
+        if (_view.isAsking()) {
             return true;        // needs a clear answer
         }
         if (event.getDirection() == WatchUi.SWIPE_RIGHT) {
