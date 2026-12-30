@@ -46,6 +46,10 @@ module Switches {
     // The type of the recorded activity or none, a switch for each other part, and below them how the app ended the last few times.
     function menu() as WatchUi.Menu2 {
         var menu = new WatchUi.Menu2({ :title => "Switch off" });
+        for (var i = 0; i < Stay.WAYS; i++) {
+            menu.addItem(new WatchUi.MenuItem(Stay.NAMES[i], Stay.describe(i), null, null));
+        }
+        menu.addItem(new WatchUi.MenuItem("Test again", "forgets the results", Stay.KEY, null));
         menu.addItem(new WatchUi.MenuItem("Activity type", activityName(isOn(RECORDING) ? Recording.type : Recording.TYPES.size()),
             Recording.TYPE_KEY, null));
         menu.addItem(new WatchUi.MenuItem("Step log", Steps.MODES[Steps.mode], Steps.MODE_KEY, null));
@@ -96,6 +100,9 @@ class SwitchesDelegate extends WatchUi.Menu2InputDelegate {
             Application.Storage.deleteValue(Steps.LIVE_KEY);
             item.setSubLabel(Steps.MODES[Steps.mode]);
             WatchUi.requestUpdate();
+        } else if (Stay.KEY.equals(part)) {
+            Stay.clear();
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);
         } else if (Steps.LAST_KEY.equals(part)) {
             Steps.show();
         }

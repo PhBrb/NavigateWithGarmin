@@ -237,7 +237,8 @@ class NavigateView extends WatchUi.View {
 
     private function notice() as String? {
         var text = _link.wayBack.notice();
-        return text == null ? _link.notice() : text;
+        text = text == null ? _link.notice() : text;
+        return text == null ? Stay.title() : text;
     }
 
     // Names and values in turn, the first value is the time.
@@ -314,6 +315,7 @@ class NavigateView extends WatchUi.View {
         if (_backButton) {
             return;         // back from the switches, only waiting for the goodbye
         }
+        Stay.shown();
         _link.resume();
         setCompass(compassNorth() != null);
         _direction.onCompass(heading());
@@ -328,6 +330,7 @@ class NavigateView extends WatchUi.View {
 
     function onHide() as Void {
         Steps.event("Map hidden");
+        Stay.gone();
         stop();
     }
 
@@ -470,6 +473,7 @@ class NavigateView extends WatchUi.View {
         }
         _ticks = (_ticks + 1) % _ticksPerSecond;
         if (_ticks == 0) {
+            Stay.onSecond();
             onClock();
         } else {
             refresh();
@@ -750,6 +754,7 @@ class NavigateDelegate extends WatchUi.InputDelegate {
     // Only for the log. The watch also sends these when it uses the button or the touch itself.
     function onKeyPressed(event as KeyEvent) as Boolean {
         var key = event.getKey();
+        Stay.restart();
         Steps.event(key == WatchUi.KEY_ENTER ? "Upper button" : key == WatchUi.KEY_ESC ? "Lower button" : "Button " + key);
         return false;
     }
@@ -757,12 +762,14 @@ class NavigateDelegate extends WatchUi.InputDelegate {
     function onDrag(event as DragEvent) as Boolean {
         if (event.getType() == WatchUi.DRAG_TYPE_START) {
             Steps.event("Finger moving");
+            Stay.restart();
         }
         return false;
     }
 
     function onTap(event as ClickEvent) as Boolean {
         Steps.event("Touch");
+        Stay.restart();
         if (_view.isAsking()) {
             _view.tapQuestion(event.getCoordinates()[0], event.getCoordinates()[1]);
             return true;
@@ -802,6 +809,7 @@ class NavigateDelegate extends WatchUi.InputDelegate {
     // For looking for errors, so it takes a swipe to the info page and a long touch there.
     function onHold(event as ClickEvent) as Boolean {
         Steps.event("Long touch");
+        Stay.restart();
         if (_view.isInfoOpen()) {
             _view.openSwitches();
         }

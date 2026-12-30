@@ -13,6 +13,7 @@ class NavigateApp extends Application.AppBase {
     function onStart(state as Dictionary?) as Void {
         Switches.load();
         Recording.load();
+        Stay.load();
         _lastRun = LastRun.begin(state != null && (state[:launchedFromGlance] as Boolean?) == true);
         var steps = Steps.load();
         if (steps != null && _lastRun != null) {
@@ -32,6 +33,7 @@ class NavigateApp extends Application.AppBase {
     function onStop(state as Dictionary?) as Void {
         // The watch may say here why it closes the app.
         Steps.event("App stopped" + (state == null || state.size() == 0 ? "" : ((state[:suspend] as Boolean?) == true ? ", suspended " : " ") + state));
+        Stay.endSession();
         Recording.discard();        // first, so that nothing else can keep it from happening
         var view = _view;
         if (view != null) {
