@@ -558,14 +558,17 @@ class NavigateView extends WatchUi.View {
             var angle = _northUp ? 0.0 : -_direction.shown;
             (_renderer as MapRenderer).show(dc, _x, _y, scaleX(), angle);
             _link.wayBack.draw(dc, _x, _y, scaleX(), scaleY(), angle);
+            var isTurning = hasPosition() && _link.turns.text() != null;
+            if (isTurning) {
+                _link.turns.drawCircle(dc, _x, _y, scaleX(), scaleY(), angle);
+            }
             drawPosition(dc);
-            drawNorth(dc);
-            if (_styles != null) {
+            if (isTurning) {
+                _link.turns.draw(dc, _northUp);     // in the place of the scale
+            } else if (_styles != null) {
                 drawScale(dc, _styles.scaleBar[_zoom]);
             }
-            if (hasPosition()) {
-                _link.turns.draw(dc, _northUp);
-            }
+            drawNorth(dc);
         }
         var ring = compassNorth();
         var reading = _direction.reading;
@@ -627,7 +630,7 @@ class NavigateView extends WatchUi.View {
     private function drawScale(dc as Dc, metres as Number) as Void {
         var half = metres / metresPerPixel() / 2;
         var x = dc.getWidth() / 2;
-        var y = dc.getHeight() - 16;
+        var y = dc.getHeight() - 21;
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
         dc.setPenWidth(2);
         dc.drawLine(x - half, y, x + half, y);

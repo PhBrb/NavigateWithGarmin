@@ -530,8 +530,8 @@ class Turns(
         const val SIMILAR = 40
         const val AHEAD = 50
         const val ONE_PLACE = 20.0
-        const val CLOSE = 50.0                  // such turns are announced together
-        const val MAX_GROUP = 100.0             // or the picture gets too small
+        const val CLOSE = 30.0                  // such turns are announced together
+        const val MAX_GROUP = 60.0              // or the picture gets too small
         const val DRAWN = 25.0                  // of the route before and after the turns
         const val UNLIKE = 45
         const val MAX_OTHERS = 3

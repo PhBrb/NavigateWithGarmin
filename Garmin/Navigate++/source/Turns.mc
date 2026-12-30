@@ -28,13 +28,16 @@ class Turns {
     private const SMALL = 39;
     private const LARGE = 45;               // for several turns
     private const HEAD = 15;
-    private const BOTTOM = 60;              // from the lower edge, just above the scale
+    private const CORNER = 14;              // radius of the corners of the hint
+    private const EDGE = 4;                 // free pixels between them and the edge of the screen
+    private const CIRCLE = 18;              // radius around the turns on the map
     private const SIZE = 115.0;             // of the points, see HintPicture.kt
     private const MAX_PARTS = 8;            // of a vibration, the watch allows no more
 
     // In metres.
     private const SHOW = 200;
     private const ALERT = 40;
+    private const CIRCLE_METRES = 15;       // at least, because the place is not exact
     private const PASSED = 10;              // behind a turn, before the next one counts
     private const OFF_ROUTE = 40.0;
     private const FAR = 100.0;              // OFF_ROUTE and the most that a jump costs, farther parts do not matter
@@ -78,6 +81,8 @@ class Turns {
     private var _checkAt as Number = 0;
     private var _next as Number = 0;        // hint
     private var _alerted as Number = -1;
+    private var _circled as Number = -1;    // the hint that the ends belong to
+    private var _ends as Array<Number> = [] as Array<Number>;   // x and y of its first and last turn
 
     function initialize() {
         _nextSearch = System.getTimer();
@@ -148,6 +153,7 @@ class Turns {
         _isBackwards = false;
         _next = 0;
         _alerted = -1;
+        _circled = -1;
         _nextSearch = System.getTimer();
         _checkAt = _nextSearch;
     }
@@ -452,6 +458,48 @@ class Turns {
         Attention.vibrate(parts);
     }
 
+    // The place on the route, in parts of a tile.
+    private function placeAt(along as Number) as Array<Number> {
+        var i = 1;
+        while (i < _along.size() - 1 && _along[i] < along) {
+            i++;
+        }
+        var length = _along[i] - _along[i - 1];
+        var t = length == 0 ? 0.0 : (along - _along[i - 1]) / length.toFloat();
+        return [(_x[i - 1] + (_x[i] - _x[i - 1]) * t).toNumber(), (_y[i - 1] + (_y[i] - _y[i - 1]) * t).toNumber()] as Array<Number>;
+    }
+
+    // A circle on the map around the turns that the hint is about. Position, scales and angle are those of the map.
+    function drawCircle(dc as Dc, x as Double, y as Double, scaleX as Float, scaleY as Float, angle as Float) as Void {
+        if (text() == null) {
+            return;
+        }
+        if (_circled != _next) {
+            _circled = _next;
+            _ends = placeAt(_from[_next]);
+            _ends.addAll(placeAt(_to[_next]));
+        }
+        var firstX = ((_ends[0] / STEPS - x) * scaleX).toFloat();
+        var firstY = ((_ends[1] / STEPS - y) * scaleY).toFloat();
+        var lastX = ((_ends[2] / STEPS - x) * scaleX).toFloat();
+        var lastY = ((_ends[3] / STEPS - y) * scaleY).toFloat();
+        var least = CIRCLE_METRES * scaleY / Shapes.TILE_METRES;
+        var apart = Math.sqrt((lastX - firstX) * (lastX - firstX) + (lastY - firstY) * (lastY - firstY));
+        var radius = (least > CIRCLE ? least : CIRCLE) + apart / 2;
+        var east = (firstX + lastX) / 2;
+        var south = (firstY + lastY) / 2;
+        var middle = dc.getWidth() / 2;
+        var atX = middle + east * Math.cos(angle) - south * Math.sin(angle);
+        var atY = middle + east * Math.sin(angle) + south * Math.cos(angle);
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(8);
+        dc.drawCircle(atX, atY, radius);
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(4);
+        dc.drawCircle(atX, atY, radius);
+        dc.setPenWidth(1);
+    }
+
     // The direction of the way to the first turn of a hint, in radians from north.
     private function arrival(offset as Number) as Float {
         var first = offset + HINT;
@@ -488,16 +536,19 @@ class Turns {
         var radius = _data[offset + 6] > 1 ? LARGE : SMALL;
         var width = dc.getWidth();
         var font = Graphics.FONT_SMALL;
-        var y = dc.getHeight() - BOTTOM - radius;
-        var textWidth = dc.getTextWidthInPixels(text, font);
+        // Always wide enough for the longest text, so that it does not move, and as low as the round screen allows.
+        var textWidth = dc.getTextWidthInPixels(SHOW + " m", font);
         var left = (width - textWidth - 2 * radius - 14) / 2;
+        var side = width / 2 - left + 12 - CORNER;
+        var reach = width / 2 - EDGE - CORNER;
+        var y = (dc.getHeight() / 2 + Math.sqrt(reach * reach - side * side)).toNumber() + CORNER - 4 - radius;
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-        dc.fillRoundedRectangle(left - 12, y - radius - 4, textWidth + 2 * radius + 38, 2 * radius + 8, 14);
+        dc.fillRoundedRectangle(left - 12, y - radius - 4, textWidth + 2 * radius + 38, 2 * radius + 8, CORNER);
         dc.setPenWidth(1);
         dc.setColor(Graphics.COLOR_DK_GRAY, Graphics.COLOR_TRANSPARENT);
-        dc.drawRoundedRectangle(left - 12, y - radius - 4, textWidth + 2 * radius + 38, 2 * radius + 8, 14);
+        dc.drawRoundedRectangle(left - 12, y - radius - 4, textWidth + 2 * radius + 38, 2 * radius + 8, CORNER);
         dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(left + 2 * radius + 14, y, font, text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(left + 2 * radius + 14 + textWidth / 2, y, font, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         var count = _data[offset + 8];
         var angle = northUp ? 0.0 : -arrival(offset);

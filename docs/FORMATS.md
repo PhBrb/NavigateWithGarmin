@@ -129,7 +129,7 @@ next part until it has total bytes. total is -1 while the phone is still looking
 | 6 (n - 1) | for each further point the steps in x and y (2 each, signed), and the distance along the route in decimetres (2). 0 is a gap in the route |
 | the rest | the hints, see below |
 
-A hint is one turn, or several that are up to 50 m apart:
+A hint is one turn, or several that are up to 30 m apart:
 
 | Bytes | Meaning |
 |---|---|

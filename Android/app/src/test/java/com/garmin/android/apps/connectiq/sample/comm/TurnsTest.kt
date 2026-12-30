@@ -96,19 +96,20 @@ class TurnsTest {
 
     @Test
     fun joinsCloseTurns() {
-        // A road that is crossed 30 m beside, left and then right, and another turn far behind.
+        // A road that is crossed 25 m beside, left and then right, and another turn far behind.
         fun map(shift: Int) = mapOf(
             3 to listOf(0 to 0, 1000 to 0), 2 to listOf(1000 to -500, 1000 to 500), 3 to listOf(1000 to -shift, 2000 to -shift),
             3 to listOf(1200 to -shift, 1200 to 500)
         )
         fun route(shift: Int) = route(0 to 0, 1000 to 0, 1000 to -shift, 1200 to -shift, 1200 to 300)
-        val hints = find(map(30), route(30)).hints
+        val hints = find(map(25), route(25)).hints
         assertEquals(listOf(listOf(true, false), listOf(false)), hints.map { it.areLeft })
         assertEquals(1000.0, hints[0].along, 10.0)
-        assertEquals(1030.0, hints[0].end, 10.0)
-        assertEquals(80.0, hints[0].line.zipWithNext().sumOf { (a, b) -> Math.hypot(a.x - b.x, a.y - b.y) }, 5.0)
+        assertEquals(1025.0, hints[0].end, 5.0)
+        assertEquals(75.0, hints[0].line.zipWithNext().sumOf { (a, b) -> Math.hypot(a.x - b.x, a.y - b.y) }, 5.0)
         assertEquals(2, hints[0].sides.size)
         assertEquals(listOf(true, false), find(map(12), route(12)).hints[0].areLeft)
+        assertEquals(3, find(map(40), route(40)).hints.size)
         assertEquals(3, find(map(80), route(80)).hints.size)
     }
 
