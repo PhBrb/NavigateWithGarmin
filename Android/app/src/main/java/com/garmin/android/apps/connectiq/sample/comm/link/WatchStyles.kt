@@ -12,7 +12,7 @@ object WatchStyles {
     /** A class for texts on the map: the first point is the place, the other bytes are UTF-8. */
     const val LABEL = 100
 
-    /** No class of shapes: the watch puts this symbol at the edge of the screen, where its compass sees north. */
+    /** No class of shapes: the watch marks where its compass sees north. The symbol is for older watch apps. */
     const val COMPASS_NORTH = 120
 
     // Made when needed, for any options. Several threads ask for them.

@@ -9,6 +9,7 @@ import Toybox.WatchUi;
 
 class NavigateView extends WatchUi.View {
     private const LOAD_AHEAD_METRES = 700.0;
+    private const COMPASS_STEP = 0.07;      // radians, about 4 degrees; the compass never keeps quite still
     private const TICK_MS = 250;            // for turning; everything else happens once a second
     private const GOODBYE_MS = 1000;
     private const CLOSE_MS = 3000;          // for the second press of the back button
@@ -312,12 +313,14 @@ class NavigateView extends WatchUi.View {
 
     function onShow() as Void {
         Steps.event("Map shown");
+        LastRun.onShown();
+        locator.resume();
         if (_backButton) {
             return;         // back from the switches, only waiting for the goodbye
         }
         Stay.shown();
         _link.resume();
-        setCompass(compassNorth() != null);
+        setCompass(showsCompass());
         _direction.onCompass(heading());
         _direction.jump();
         if (!Switches.isOn(Switches.FAST_TIMER)) {
@@ -331,6 +334,12 @@ class NavigateView extends WatchUi.View {
     function onHide() as Void {
         Steps.event("Map hidden");
         Stay.gone();
+        if (!Stay._isSwitching) {       // the test only covers the map for a moment
+            locator.pause();
+            if (!_backButton) {
+                LastRun.onHidden(_isScreenOff, _compassOn, _swipes);
+            }
+        }
         stop();
     }
 
@@ -453,7 +462,7 @@ class NavigateView extends WatchUi.View {
         if (!hasPosition()) {
             _direction.onPositionLost();
         }
-        setCompass(!_isScreenOff && compassNorth() != null);
+        setCompass(!_isScreenOff && showsCompass());
         _direction.onCompass(heading());
         if (_isScreenOff) {
             _direction.jump();
@@ -495,6 +504,10 @@ class NavigateView extends WatchUi.View {
         if (renderer != null && renderer.isAdding()) {
             return;     // the finished tile refreshes the screen in a moment
         }
+        // Drawing keeps the watch busy, and nobody looks closely at a dim screen.
+        if (_screenMode == System.DISPLAY_MODE_LOW_POWER && _ticks != 0) {
+            return;
+        }
         if (!_isScreenOff && hasChanged()) {
             WatchUi.requestUpdate();
         }
@@ -504,12 +517,12 @@ class NavigateView extends WatchUi.View {
         var step = Steps.begin("Calculating");
         LastRun.check(_isScreenOff, _compassOn, hasPosition() ? _accuracy : 0, _swipes);
         _batteryUse.check();
-        locator.check(_isScreenOff);
         _link.wayBack.isPositionGood = hasPosition() && _accuracy >= Position.QUALITY_USABLE;
         if (hasPosition()) {
             _link.turns.follow(_x, _y, _tileWidth, _link.wayBack.isPositionGood, _isScreenOff);
         }
         takeStyles();
+        locator.check(_isScreenOff, _link.answerTime);
         var renderer = _renderer;
         var styles = _styles;
         if (!_located || renderer == null || styles == null) {
@@ -538,9 +551,18 @@ class NavigateView extends WatchUi.View {
         Steps.finish(step);
     }
 
+    private function hasCompassMoved() as Boolean {
+        var reading = _direction.reading;
+        var shown = _shownReading;
+        if (reading == null || shown == null) {
+            return reading != shown;
+        }
+        return Direction.between(shown, reading).abs() >= COMPASS_STEP;
+    }
+
     private function hasChanged() as Boolean {
         return _hasTurned
-            || (compassNorth() != null && _direction.reading != _shownReading)
+            || (showsCompass() && hasCompassMoved())
             || ((_x - _shownX) * scaleX()).abs() >= 1
             || ((_y - _shownY) * scaleY()).abs() >= 1
             || System.getClockTime().min != _shownMinute
@@ -624,10 +646,9 @@ class NavigateView extends WatchUi.View {
             }
             drawNorth(dc);
         }
-        var ring = compassNorth();
         var reading = _direction.reading;
-        if (ring != null && reading != null) {
-            drawCompassNorth(dc, ring, reading);
+        if (showsCompass() && reading != null) {
+            drawCompassNorth(dc, reading);      // on top of the triangle, whose corners stay visible
         }
         drawStatus(dc);
         drawNotice(dc);
@@ -660,21 +681,20 @@ class NavigateView extends WatchUi.View {
         }
     }
 
-    private function compassNorth() as Style? {
+    private function showsCompass() as Boolean {
         var styles = _styles;
-        return styles == null ? null : styles.compassNorth;
+        return styles != null && styles.showsCompass;
     }
 
-    // Where the compass alone sees north, whichever way the map is turned.
-    private function drawCompassNorth(dc as Dc, style as Style, reading as Float) as Void {
-        var radius = dc.getWidth() / 2 - 16;
-        style.draw(dc, (dc.getWidth() / 2 - radius * Math.sin(reading)).toNumber(),
-            (dc.getHeight() / 2 - radius * Math.cos(reading)).toNumber());
+    // A red diamond where the compass alone sees north, whichever way the map is turned. It is the triangle of
+    // drawNorth and its mirror image, but smaller, so that it ends above the clock.
+    private function drawCompassNorth(dc as Dc, reading as Float) as Void {
+        var y = 15 - dc.getHeight() / 2;
+        drawShape(dc, [[0, y - 14], [6, y], [0, y + 14], [-6, y]] as Array<Array<Number>>, -reading, 0xFF0000);
     }
 
     // A red triangle at the edge of the screen that points north. It is slim, because one with equal sides seems
-    // to point elsewhere when it is turned, and small enough to fit into the ring of the compass and
-    // to stay clear of the scale.
+    // to point elsewhere when it is turned.
     private function drawNorth(dc as Dc) as Void {
         var tip = 3 - dc.getHeight() / 2;
         drawShape(dc, [[0, tip], [8, tip + 23], [-8, tip + 23]] as Array<Array<Number>>,
@@ -702,7 +722,7 @@ class NavigateView extends WatchUi.View {
         if (isClosing()) {
             return _pressAgain;
         }
-        if (!hasPosition()) {
+        if (!hasPosition() && (_link.connected || locator.isSearching())) {
             return _waitingForGps;
         }
         if (!_link.connected) {

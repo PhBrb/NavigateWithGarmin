@@ -84,6 +84,7 @@ class PhoneLink {
 
     // True after the phone has answered and until several requests stay without an answer.
     var connected as Boolean = false;
+    var answerTime as Number?;              // of the last answer that confirmed the styles
     private var _onGoodbye as (Method() as Void)?;
     var error as Number?;                   // of the last failure, a code of Toybox.Communications
     var loading as Boolean = false;         // also true for tiles that are only loaded ahead
@@ -492,6 +493,9 @@ class PhoneLink {
         } catch (e) {
             // A damaged message is as good as a lost one.
             System.println("Ignored message: " + e.getErrorMessage());
+        }
+        if (_dataId != 0) {
+            answerTime = System.getTimer();
         }
         Steps.finish(step);
     }

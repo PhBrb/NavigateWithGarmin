@@ -336,8 +336,11 @@ class MapAndRouteTest {
         log.onRequest(request.copy(lastRun = listOf(0, 1300, 90, 1, 0), runDetails = listOf(45, 200, 4, 61, 310)), false, "screen on")
         assertTrue(log.lastRun()!!.endsWith("after 21 min, screen off, last pulse 45 s before, screen changed 200 s before, " +
             "GPS quality 4 of 4, battery 61 %, memory 310 kB"))
-        assertEquals(5, log.text().lines().indexOfFirst { it.startsWith("time,") })
-        assertEquals(5, saved.size)
+        log.onRequest(request.copy(lastRun = listOf(2, 200, 90, 0, 0), runDetails = listOf(45, 200, 4, 61, 310, 70, 236)), false, "screen on")
+        assertTrue(log.lastRun()!!.contains("after 3 min, in the background for 70 s before, last pulse 45 s before"))
+        assertTrue(log.lastRun()!!.endsWith("memory 310 kB, watch app 2.36"))
+        assertEquals(6, log.text().lines().indexOfFirst { it.startsWith("time,") })
+        assertEquals(6, saved.size)
         val steps = listOf("App stopped, 0.0 s before", "Calculating, 0.3 s before, took 12 ms")
         log.onRequest(request.copy(lastRun = listOf(2, 60, 90, 0, 0), lastSteps = steps), false, "screen on")
         assertTrue(log.lastRun()!!.endsWith(". Last steps, the newest first: App stopped, 0.0 s before; Calculating, 0.3 s before, took 12 ms"))

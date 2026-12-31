@@ -8,6 +8,7 @@ import Toybox.Time;
 // start tells it to the phone.
 module LastRun {
     const KEY = "run";
+    const VERSION = 236;                    // of the phone app that this belongs to, 236 is 2.36
     const NOTE_MS = 60000;
     const HISTORY_KEY = "runs";
     const MAX_HISTORY = 6;
@@ -19,6 +20,8 @@ module LastRun {
 
     const TYPE_SHIFT = 24;                  // the type of the recorded activity follows, plus 1, or 0 without one
     const USED = 10;                        // where a run has the battery it used, which the phone does not get
+    const RAN_VERSION = 12;                 // where a run has the version of the watch app
+    const HIDDEN = 11;                      // where a run has how long the app was in the background
     const MIN_SECONDS = 600;                // before that, the steps of the battery level are too coarse
 
     var _start as Number = 0;
@@ -31,6 +34,7 @@ module LastRun {
     var _screenTime as Number = 0;          // when the screen went on or off
     var _screenOff as Boolean = false;
     var _quality as Number = 0;             // of the position
+    var _hiddenTime as Number?;             // when the app went to the background, null while it is in front
     var _hadPulse as Boolean = false;
     var _notifications as Number = -1;
     var _hadPhone as Boolean = false;
@@ -51,6 +55,10 @@ module LastRun {
                 var details = "";
                 for (var i = 5; i < run.size() && i < USED; i++) {
                     details += (i > 5 ? "," : "") + run[i];
+                }
+                if (run.size() > HIDDEN) {
+                    details += "," + run[HIDDEN];
+                    details += run.size() > RAN_VERSION ? "," + run[RAN_VERSION] : "";
                 }
                 remember(run as Array<Number>);
                 report = [run[0] + "," + run[1] + "," + (_start - (run[2] as Number)) + "," + run[3] + "," + run[4],
@@ -96,11 +104,35 @@ module LastRun {
         }
     }
 
-    // Keeps how, seconds, end, flags and used battery of the last runs, to show them on the watch.
+    // The watch only stops an app in the background when it is opened again, so the end alone would come much too
+    // late. And the end may never come, so this is noted at once.
+    function onHidden(screenOff as Boolean, compassOn as Boolean, swipes as Number) as Void {
+        _hiddenTime = System.getTimer();
+        if (Switches.isOn(Switches.SAVING)) {
+            store(CRASHED, flags(screenOff, compassOn), swipes);
+        }
+    }
+
+    function onShown() as Void {
+        _hiddenTime = null;
+    }
+
+    // At least 1, or 0 while the app is in front.
+    function hiddenSeconds() as Number {
+        var since = _hiddenTime;
+        return since == null ? 0 : (System.getTimer() - since) / 1000 + 1;
+    }
+
+    // Keeps how, seconds, end, flags and used battery of the last runs, to show them on the watch. The end is
+    // when the app went to the background, because it did nothing after that.
     function remember(run as Array<Number>) as Void {
         var runs = Application.Storage.getValue(HISTORY_KEY);
         var short = run.slice(0, 4) as Array<Number>;
         short.add(run.size() > USED ? run[USED] : 0);
+        if (run.size() > HIDDEN) {
+            short[1] = short[1] > run[HIDDEN] ? short[1] - run[HIDDEN] : 0;
+            short[2] -= run[HIDDEN];
+        }
         var all = [short] as Array<Array<Number>>;
         if (runs instanceof Array) {
             all.addAll((runs as Array<Array<Number>>).slice(0, MAX_HISTORY - 1));
@@ -165,6 +197,8 @@ module LastRun {
             run.addAll(details() as Array<Application.Storage.ValueType>);
             // In 0.1 percent. It is negative after charging.
             run.add(((_startLevel - System.getSystemStats().battery) * 10).toNumber());
+            run.add(hiddenSeconds());
+            run.add(VERSION);
             Application.Storage.setValue(KEY, run);
         } catch (e) {
             System.println("Last run: " + e.getErrorMessage());

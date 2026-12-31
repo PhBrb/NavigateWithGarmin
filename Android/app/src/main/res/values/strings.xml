@@ -37,7 +37,7 @@
         <item>Move the map</item>
         <item>Arrow in the middle</item>
         <item>Red triangle at the edge</item>
-        <item>Light blue ring at the edge</item>
+        <item>Red diamond at the edge</item>
         <item>Yellow line</item>
         <item>Lines with red edges</item>
         <item>Pink line</item>
@@ -57,7 +57,7 @@
         <item>This is not possible. Your position is always in the middle. To look at other places, use \"Show map on this phone\".</item>
         <item>This is you. While you walk it points in your walking direction, and while you stand it points where the compass of the watch points, or stays as it was if the compass gives nothing new or you have chosen to ignore it. Green means that the position is current. Grey means that it is old or missing.</item>
         <item>It points north on the map.</item>
-        <item>North according to the compass of the watch. It is only there if you switch it on under \"Debug\" in this app. If the triangle is inside the ring, both agree.</item>
+        <item>North according to the compass of the watch. It is only there if you switch it on under \"Debug\" in this app. If it lies on the red triangle, both agree.</item>
         <item>The way from you back to the route. When you are more than 100 m away from the route, the watch vibrates and asks if it should show one. Press the upper button for yes or the lower one for no, or tap the answer. After a no, it asks again only once you have been back on the route. To get a way without being asked, or to remove it, swipe to the right and press the upper button. The way follows the roads and paths of the map, but the map does not know which of them are private, closed or on a bridge, so look before you follow it. It starts with a straight line to the nearest path, which may cross steep ground. It never uses paths rated T5 or T6 or via ferratas, uses T4 only if there is hardly another way and then says so, and avoids T3 a little. Paths without a rating count as normal ones.</item>
         <item>Difficult paths. A white middle means T3 on the hiking scale (demanding mountain hiking), a yellow middle T4 (alpine hiking), and a black middle T5, T6 or a via ferrata, a climbing route with steel cables. The middle also shows on your planned route. Volunteers enter these ratings in OpenStreetMap and many are missing, so a path without red edges can be dangerous too. Ice, damage and closures are not shown. Maps made with version 2.12 or older do not have these marks.</item>
         <item>Your planned route. At its end, the watch vibrates three times and asks if it should remove the route. Press the upper button for yes or the lower one for no, or tap the answer. After a yes, the line disappears and the route is no longer selected in this app, but stays in its list. This also works while the phone is away. Without an answer, the route stays. The watch only asks if you have walked at least 300 m along the route, or half of a shorter one. The legend of the map on this phone explains the other lines and symbols.</item>
@@ -166,7 +166,7 @@
     <string name="source_watch">GPS of the watch</string>
     <string name="source_phone">GPS of this phone, saves the battery of the watch</string>
     <string name="source_both">Both together, for a better position</string>
-    <string name="source_info">With the GPS of this phone, the watch turns on its own GPS when it gets no position from the phone for 25 seconds.</string>
+    <string name="source_info">With the GPS of this phone, the watch only turns on its own GPS when the phone has not answered for 1 minute, or cannot use its GPS.</string>
     <string name="loads_none">Map loading speed: nothing measured yet. It is measured while the watch loads several map tiles in a row.</string>
     <string name="loads_summary">Map loading speed: %1$d answers with %2$.0f kB.\nPreparing an answer on this phone: %3$.2f s\nSending it, until the watch asks for more: %4$.1f s, at most %5$.1f s\nThat is %6$.1f kB per second.</string>
     <string name="loads_info">Times are the middle value of all answers. The details hold the time of day and sizes, but no places, route or map names.</string>
@@ -217,7 +217,7 @@
     <string name="source_no_permission">Without the precise location the watch can only use its own GPS.</string>
 
     <string name="compass_north">Show compass north on the watch</string>
-    <string name="compass_north_info">Puts a light blue ring at the edge of the watch screen, where the compass of the watch sees north. The red triangle is the north of the map, which turns by GPS while you walk. When both agree, the triangle is inside the ring. The watch may close the app at random while this is on.</string>
+    <string name="compass_north_info">Puts a red diamond at the edge of the watch screen, where the compass of the watch sees north. The red triangle is the north of the map, which turns by GPS while you walk. When both agree, the diamond lies on the triangle. The watch may close the app at random while this is on.</string>
 
     <string name="open_map">Show map on this phone</string>
     <string name="map_title">Map</string>
