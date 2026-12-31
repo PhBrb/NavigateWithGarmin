@@ -91,7 +91,8 @@ class LoadLog(
             // The watch stops an app in the background only when it is opened again.
             details.getOrNull(5)?.takeIf { it > 0 }?.let { "in the background for $it s before" },
             if (pulse < 0) "pulse never measured" else "last pulse $pulse s before", "screen changed $screen s before",
-            "GPS quality $quality of 4", "battery $battery %", "memory $memory kB"
+            "GPS quality $quality of 4", "battery $battery %", "memory $memory kB",
+            details.getOrNull(6)?.let { "watch app ${it / 100}.${"%02d".format(it % 100)}" }
         )
     }
 

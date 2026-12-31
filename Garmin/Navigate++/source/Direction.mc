@@ -166,11 +166,11 @@ class Direction {
     }
 
     // The shorter way from one direction to another, also across north.
-    private function between(from as Float, to as Float) as Float {
+    static function between(from as Float, to as Float) as Float {
         return normal(to - from);
     }
 
-    private function normal(angle as Float) as Float {
+    static function normal(angle as Float) as Float {
         while (angle > Math.PI) {
             angle -= 2 * Math.PI;
         }

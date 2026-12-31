@@ -8,6 +8,7 @@ import Toybox.Time;
 // start tells it to the phone.
 module LastRun {
     const KEY = "run";
+    const VERSION = 236;                    // of the phone app that this belongs to, 236 is 2.36
     const NOTE_MS = 60000;
     const HISTORY_KEY = "runs";
     const MAX_HISTORY = 6;
@@ -19,6 +20,7 @@ module LastRun {
 
     const TYPE_SHIFT = 24;                  // the type of the recorded activity follows, plus 1, or 0 without one
     const USED = 10;                        // where a run has the battery it used, which the phone does not get
+    const RAN_VERSION = 12;                 // where a run has the version of the watch app
     const HIDDEN = 11;                      // where a run has how long the app was in the background
     const MIN_SECONDS = 600;                // before that, the steps of the battery level are too coarse
 
@@ -56,6 +58,7 @@ module LastRun {
                 }
                 if (run.size() > HIDDEN) {
                     details += "," + run[HIDDEN];
+                    details += run.size() > RAN_VERSION ? "," + run[RAN_VERSION] : "";
                 }
                 remember(run as Array<Number>);
                 report = [run[0] + "," + run[1] + "," + (_start - (run[2] as Number)) + "," + run[3] + "," + run[4],
@@ -195,6 +198,7 @@ module LastRun {
             // In 0.1 percent. It is negative after charging.
             run.add(((_startLevel - System.getSystemStats().battery) * 10).toNumber());
             run.add(hiddenSeconds());
+            run.add(VERSION);
             Application.Storage.setValue(KEY, run);
         } catch (e) {
             System.println("Last run: " + e.getErrorMessage());

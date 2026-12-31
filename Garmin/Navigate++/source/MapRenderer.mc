@@ -456,15 +456,19 @@ class MapRenderer {
         var py = ((y - _y) * _scaleY + _size / 2).toFloat();
         var left = dc.getWidth() / 2 - cos * px + sin * py;
         var top = dc.getHeight() / 2 - sin * px - cos * py;
-        var transform = new Graphics.AffineTransform();
-        transform.setMatrix([
-            cos, -sin, left,
-            sin, cos, top
-        ] as [Float, Float, Float, Float, Float, Float]);
-        dc.drawBitmap2(0, 0, bitmap, {
-            :transform => transform,
-            :filterMode => Graphics.FILTER_MODE_BILINEAR
-        });
+        if (cos == 1.0 && sin == 0.0) {      // north up, this is much less work than turning the picture
+            dc.drawBitmap(Math.round(left).toNumber(), Math.round(top).toNumber(), bitmap);
+        } else {
+            var transform = new Graphics.AffineTransform();
+            transform.setMatrix([
+                cos, -sin, left,
+                sin, cos, top
+            ] as [Float, Float, Float, Float, Float, Float]);
+            dc.drawBitmap2(0, 0, bitmap, {
+                :transform => transform,
+                :filterMode => Graphics.FILTER_MODE_BILINEAR
+            });
+        }
         var right = dc.getWidth() + 10;
         var bottom = dc.getHeight() + 10;
         var symbols = _symbols;

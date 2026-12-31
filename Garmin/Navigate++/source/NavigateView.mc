@@ -9,6 +9,7 @@ import Toybox.WatchUi;
 
 class NavigateView extends WatchUi.View {
     private const LOAD_AHEAD_METRES = 700.0;
+    private const COMPASS_STEP = 0.07;      // radians, about 4 degrees; the compass never keeps quite still
     private const TICK_MS = 250;            // for turning; everything else happens once a second
     private const GOODBYE_MS = 1000;
     private const CLOSE_MS = 3000;          // for the second press of the back button
@@ -312,6 +313,7 @@ class NavigateView extends WatchUi.View {
     function onShow() as Void {
         Steps.event("Map shown");
         LastRun.onShown();
+        locator.resume();
         if (_backButton) {
             return;         // back from the switches, only waiting for the goodbye
         }
@@ -329,6 +331,7 @@ class NavigateView extends WatchUi.View {
 
     function onHide() as Void {
         Steps.event("Map hidden");
+        locator.pause();
         if (!_backButton) {
             LastRun.onHidden(_isScreenOff, _compassOn, _swipes);
         }
@@ -495,6 +498,10 @@ class NavigateView extends WatchUi.View {
         if (renderer != null && renderer.isAdding()) {
             return;     // the finished tile refreshes the screen in a moment
         }
+        // Drawing keeps the watch busy, and nobody looks closely at a dim screen.
+        if (_screenMode == System.DISPLAY_MODE_LOW_POWER && _ticks != 0) {
+            return;
+        }
         if (!_isScreenOff && hasChanged()) {
             WatchUi.requestUpdate();
         }
@@ -504,12 +511,12 @@ class NavigateView extends WatchUi.View {
         var step = Steps.begin("Calculating");
         LastRun.check(_isScreenOff, _compassOn, hasPosition() ? _accuracy : 0, _swipes);
         _batteryUse.check();
-        locator.check(_isScreenOff);
         _link.wayBack.isPositionGood = hasPosition() && _accuracy >= Position.QUALITY_USABLE;
         if (hasPosition()) {
             _link.turns.follow(_x, _y, _tileWidth, _link.wayBack.isPositionGood, _isScreenOff);
         }
         takeStyles();
+        locator.check(_isScreenOff, _link.answerTime);
         var renderer = _renderer;
         var styles = _styles;
         if (!_located || renderer == null || styles == null) {
@@ -538,9 +545,18 @@ class NavigateView extends WatchUi.View {
         Steps.finish(step);
     }
 
+    private function hasCompassMoved() as Boolean {
+        var reading = _direction.reading;
+        var shown = _shownReading;
+        if (reading == null || shown == null) {
+            return reading != shown;
+        }
+        return Direction.between(shown, reading).abs() >= COMPASS_STEP;
+    }
+
     private function hasChanged() as Boolean {
         return _hasTurned
-            || (compassNorth() != null && _direction.reading != _shownReading)
+            || (compassNorth() != null && hasCompassMoved())
             || ((_x - _shownX) * scaleX()).abs() >= 1
             || ((_y - _shownY) * scaleY()).abs() >= 1
             || System.getClockTime().min != _shownMinute
@@ -702,7 +718,7 @@ class NavigateView extends WatchUi.View {
         if (isClosing()) {
             return _pressAgain;
         }
-        if (!hasPosition()) {
+        if (!hasPosition() && (_link.connected || locator.isSearching())) {
             return _waitingForGps;
         }
         if (!_link.connected) {

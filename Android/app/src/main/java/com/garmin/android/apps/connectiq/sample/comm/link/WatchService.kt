@@ -263,7 +263,8 @@ class WatchService : Service() {
                 sentWay = way
                 listOf<Any>("w") + way
             } else {
-                Protocol.positionMessage(fields ?: return)
+                // Without a position, the watch at least has to know that the phone still answers.
+                fields?.let(Protocol::positionMessage) ?: if (usesPhone()) Protocol.dataMessage(dataId()) else return
             }
             sending = true
             transmit(device, message) {}
@@ -288,7 +289,12 @@ class WatchService : Service() {
         return "screen " + (if (power.isInteractive) "on" else "off") + if (power.isPowerSaveMode) " battery saver" else ""
     }
 
-    private fun dataId() = Protocol.dataId(app.library.state.dataId, app.options)
+    private fun dataId() = Protocol.dataId(app.library.state.dataId, watchOptions())
+
+    /** The watch keeps its own GPS off as long as this phone answers, so it has to know if this phone can't help. */
+    private fun watchOptions() = app.options.let {
+        if (it.source == PositionSource.PHONE && !position.canWork()) it.copy(source = PositionSource.WATCH) else it
+    }
 
     private fun messageFor(request: Protocol.Request, byMessage: Boolean): List<Any> {
         app.infoPage.onPosition(app.library.state.route, request.position)
@@ -312,7 +318,7 @@ class WatchService : Service() {
             return app.turnGuide.message(dataId, state.route, state.dataId, turnsFrom, app.options.turns) { Base64.encodeToString(it, Base64.NO_WRAP) }
         }
         if (request.wantsInfo && request.dataId == dataId) return Protocol.infoMessage(dataId, app.infoPage.lines(request.speed))
-        return Protocol.answer(dataId, request, app.library::tile, { Base64.encodeToString(it, Base64.NO_WRAP) }, app.options,
+        return Protocol.answer(dataId, request, app.library::tile, { Base64.encodeToString(it, Base64.NO_WRAP) }, watchOptions(),
             roadsFirst.takeIf { byMessage && app.options.roadsFirst }) // web requests are fast without it
     }
 
