@@ -146,9 +146,8 @@ class StyleSheet {
     var scaleBar as Array<Number> = [] as Array<Number>;    // metres
     var level as Array<Number> = [] as Array<Number>;       // how much a tile holds, 0 is everything
 
-    // The symbol for the place at the edge of the screen where the compass sees north, only for checking
-    // the compass. Not a class of shapes.
-    var compassNorth as Style?;
+    // Whether to show where the compass sees north, only for checking the compass.
+    var showsCompass as Boolean = false;
 
     // Which GPS to use, see Locator.
     var positionSource as Number = 0;
@@ -219,7 +218,7 @@ class StyleSheet {
             var layer = reader.byte();
             var style = new Style(reader);
             if (kind == COMPASS_NORTH) {
-                compassNorth = style;
+                showsCompass = true;
             } else {
                 layers[layer][kind] = style;
             }

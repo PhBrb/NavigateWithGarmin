@@ -223,8 +223,8 @@ The watch keeps its GPS off until this has been confirmed by an answer after its
 come. After a minute without one it uses its own GPS. A phone that cannot find positions at all therefore says 0.
 Then one byte has flags: 1 if the map must not turn by the compass of the watch. Older phone apps do not send it.
 
-Class 120 is not a class of shapes. If it has a symbol, the watch shows that at the edge of the screen, where its
-compass sees north.
+Class 120 is not a class of shapes. If it is there, the watch shows a red diamond at the edge of the screen,
+where its compass sees north. Its symbol is only for older watch apps, which draw that instead.
 
 A part of a symbol has a shape (1: 0 polygon, 1 line, 2 disc, 3 circle), colour (3), line width (1), number of
 points (1) and the points as signed x and y in pixels. A disc or circle has its centre and then a point whose x is

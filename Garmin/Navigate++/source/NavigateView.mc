@@ -318,7 +318,7 @@ class NavigateView extends WatchUi.View {
             return;         // back from the switches, only waiting for the goodbye
         }
         _link.resume();
-        setCompass(compassNorth() != null);
+        setCompass(showsCompass());
         _direction.onCompass(heading());
         _direction.jump();
         if (!Switches.isOn(Switches.FAST_TIMER)) {
@@ -457,7 +457,7 @@ class NavigateView extends WatchUi.View {
         if (!hasPosition()) {
             _direction.onPositionLost();
         }
-        setCompass(!_isScreenOff && compassNorth() != null);
+        setCompass(!_isScreenOff && showsCompass());
         _direction.onCompass(heading());
         if (_isScreenOff) {
             _direction.jump();
@@ -556,7 +556,7 @@ class NavigateView extends WatchUi.View {
 
     private function hasChanged() as Boolean {
         return _hasTurned
-            || (compassNorth() != null && hasCompassMoved())
+            || (showsCompass() && hasCompassMoved())
             || ((_x - _shownX) * scaleX()).abs() >= 1
             || ((_y - _shownY) * scaleY()).abs() >= 1
             || System.getClockTime().min != _shownMinute
@@ -640,10 +640,9 @@ class NavigateView extends WatchUi.View {
             }
             drawNorth(dc);
         }
-        var ring = compassNorth();
         var reading = _direction.reading;
-        if (ring != null && reading != null) {
-            drawCompassNorth(dc, ring, reading);
+        if (showsCompass() && reading != null) {
+            drawCompassNorth(dc, reading);      // on top of the triangle, whose corners stay visible
         }
         drawStatus(dc);
         drawNotice(dc);
@@ -676,21 +675,20 @@ class NavigateView extends WatchUi.View {
         }
     }
 
-    private function compassNorth() as Style? {
+    private function showsCompass() as Boolean {
         var styles = _styles;
-        return styles == null ? null : styles.compassNorth;
+        return styles != null && styles.showsCompass;
     }
 
-    // Where the compass alone sees north, whichever way the map is turned.
-    private function drawCompassNorth(dc as Dc, style as Style, reading as Float) as Void {
-        var radius = dc.getWidth() / 2 - 16;
-        style.draw(dc, (dc.getWidth() / 2 - radius * Math.sin(reading)).toNumber(),
-            (dc.getHeight() / 2 - radius * Math.cos(reading)).toNumber());
+    // A red diamond where the compass alone sees north, whichever way the map is turned. It is the triangle of
+    // drawNorth and its mirror image, but smaller, so that it ends above the clock.
+    private function drawCompassNorth(dc as Dc, reading as Float) as Void {
+        var y = 15 - dc.getHeight() / 2;
+        drawShape(dc, [[0, y - 14], [6, y], [0, y + 14], [-6, y]] as Array<Array<Number>>, -reading, 0xFF0000);
     }
 
     // A red triangle at the edge of the screen that points north. It is slim, because one with equal sides seems
-    // to point elsewhere when it is turned, and small enough to fit into the ring of the compass and
-    // to stay clear of the scale.
+    // to point elsewhere when it is turned.
     private function drawNorth(dc as Dc) as Void {
         var tip = 3 - dc.getHeight() / 2;
         drawShape(dc, [[0, tip], [8, tip + 23], [-8, tip + 23]] as Array<Array<Number>>,
