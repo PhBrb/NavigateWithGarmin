@@ -102,7 +102,7 @@ A position is `[latitude, longitude, accuracy, speed, course, age]`: 1e-7 degree
 A single number after the pairs is the code of the last web request that failed, for the log of the phone app.
 
 The first web request after the app was opened also has `e=how,ran,ago,flags,swipes`, which tells how the app ended
-before. how: 0 crashed, 1 back button, 2 closed by the watch. ran and ago are seconds, after a crash both are from the
+before. how: 0 no end noted, 1 back button, 2 told to stop by the watch. ran and ago are seconds, with 0 both are from the
 last full minute. flags: 1 screen off, 2 compass on, 4 opened from a glance, and from 8 on a bit for each part
 that was switched off for a test, in the order of `Switches.mc`. Bits 24 to 26 are
 1 plus the type of the recorded activity in the order of `Recording.mc`, or 0 without one. swipes counts swipes to the right.

@@ -58,21 +58,27 @@ class LoadLog(
     }
 
     private fun onLastRun(run: List<Int>, details: List<Int>?, steps: List<String>?) {
-        val (how, ran, ago, flags, swipes) = run
-        val end = SimpleDateFormat("d MMM HH:mm", Locale.ENGLISH).format(Date(time() - ago * 1000L))
+        val (how, ranUntilStop, ago, flags, swipes) = run
+        // This tells what was noted, not why. The watch often tells a hidden app to stop only much later, so what counts is
+        // when the map was hidden.
+        val hidden = details?.getOrNull(5) ?: 0
+        val ran = (ranUntilStop - hidden).coerceAtLeast(0)
+        val end = SimpleDateFormat("d MMM HH:mm", Locale.ENGLISH).format(Date(time() - (ago + hidden) * 1000L))
         val conditions = listOfNotNull(
-            "screen off".takeIf { flags and 1 != 0 }, "compass on".takeIf { flags and 2 != 0 },
+            (if (hidden > 0) "screen off when checked at the stop" else "screen off").takeIf { flags and 1 != 0 }, "compass on".takeIf { flags and 2 != 0 },
             "opened from a glance".takeIf { flags and 4 != 0 }, "swipes to the right: $swipes".takeIf { swipes > 0 },
             SWITCHES.filterIndexed { i, _ -> flags shr (3 + i) and 1 != 0 }.takeIf { it.isNotEmpty() }?.joinToString(" + ", "switched off: "),
             ACTIVITIES.getOrNull((flags shr 24 and 7) - 1)?.let { "recorded as $it" }
         ).plus(details?.let(::describe).orEmpty()).joinToString("") { ", $it" }
         val text = when (how) {
-            0 -> if (ran == 0) "Watch app opened on $end crashed or lost power within a minute$conditions"
-                else "Watch app crashed or lost power soon after $end, after ${ran / 60} min$conditions"
-            1 -> "Watch app closed with the back button on $end after ${ran / 60} min$conditions"
-            else -> "Watch app closed by the watch on $end after ${ran / 60} min$conditions"
+            0 -> if (hidden > 0) "Watch app: map hidden on $end after ${ran / 60} min, no end noted$conditions"
+                else if (ran == 0) "Watch app: opened on $end, nothing noted after that$conditions"
+                else "Watch app: last noted running on $end after ${ran / 60} min, no end noted$conditions"
+            1 -> "Watch app: back button pressed on $end after ${ran / 60} min$conditions"
+            else -> if (hidden > 0) "Watch app: map hidden on $end after ${ran / 60} min, told to stop $hidden s later$conditions"
+                else "Watch app: told to stop on $end after ${ran / 60} min$conditions"
         }
-        note(text + steps?.joinToString("; ", ". Last steps, the newest first: ").orEmpty())
+        note(text + steps?.joinToString("; ", ". Last steps, the newest first, with the time before the last note: ").orEmpty())
     }
 
     /** Adds a line to what happened with the watch app. */
@@ -87,10 +93,10 @@ class LoadLog(
     /** The watch may close apps when it leaves the wrist, and then it has no pulse. */
     private fun describe(details: List<Int>): List<String> {
         val (pulse, screen, quality, battery, memory) = details
+        val hidden = details.getOrNull(5) ?: 0      // the app noticed nothing in that time
         return listOfNotNull(
-            // The watch stops an app in the background only when it is opened again.
-            details.getOrNull(5)?.takeIf { it > 0 }?.let { "in the background for $it s before" },
-            if (pulse < 0) "pulse never measured" else "last pulse $pulse s before", "screen changed $screen s before",
+            if (pulse < 0) "pulse never measured" else "last pulse ${(pulse - hidden).coerceAtLeast(0)} s before",
+            "screen changed ${(screen - hidden).coerceAtLeast(0)} s before",
             "GPS quality $quality of 4", "battery $battery %", "memory $memory kB",
             details.getOrNull(6)?.let { "watch app ${it / 100}.${"%02d".format(it % 100)}" }
         )

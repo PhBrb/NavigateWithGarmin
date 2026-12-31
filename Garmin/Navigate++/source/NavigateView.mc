@@ -339,12 +339,14 @@ class NavigateView extends WatchUi.View {
     }
 
     // Notes when the screen goes on, dim or off.
-    function noteScreen() as Void {
+    function noteScreen(isEnding as Boolean) as Void {
         if (Switches.isOn(Switches.SCREEN_STATE)) {
             var mode = System.getDisplayMode();
             if (mode != _screenMode) {
                 _screenMode = mode;
-                Steps.event(mode == System.DISPLAY_MODE_OFF ? "Screen off" : mode == System.DISPLAY_MODE_LOW_POWER ? "Screen dim" : "Screen on");
+                var name = mode == System.DISPLAY_MODE_OFF ? "Screen off" : mode == System.DISPLAY_MODE_LOW_POWER ? "Screen dim" : "Screen on";
+                // While the map is hidden nobody looks, so the change may be older.
+                Steps.event(isEnding ? name + " when checked at the stop" : name);
             }
         }
     }
@@ -450,7 +452,7 @@ class NavigateView extends WatchUi.View {
 
     // Looks for a new direction often, but only refreshes the screen when something has changed.
     function onTick() as Void {
-        noteScreen();
+        noteScreen(false);
         Steps.showNews();
         var wasOff = _isScreenOff;
         _isScreenOff = isDark();

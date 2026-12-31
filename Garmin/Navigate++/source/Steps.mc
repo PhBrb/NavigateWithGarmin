@@ -5,10 +5,10 @@ import Toybox.Time;
 import Toybox.WatchUi;
 
 // Remembers the last things the app did and the last things that happened around it, such as touches or the screen
-// going off. After the watch has closed the app, the next start shows them.
+// going off. If the app ended without the back button, the next start shows them.
 //
-// They are saved when the app ends, which costs nearly nothing. That is enough when the watch closes the app, but
-// not for a crash, which gives no time to save. For that they can also be saved with every step.
+// They are saved when the app ends, which costs nearly nothing. That is enough when the watch tells the app
+// to stop, but not when it just ends. For that they can also be saved with every step.
 module Steps {
     const MODE_KEY = "stepMode";
     const LIVE_KEY = "steps";               // of this run, or of the last one if it did not end by the button
@@ -148,7 +148,7 @@ module Steps {
         return ms < 60000 ? (ms / 1000.0).format("%.1f") + " s before" : ms / 60000 + " min before";
     }
 
-    // Shows the steps once after the watch has closed the app or it has crashed.
+    // Shows the steps once after the app has ended without the back button.
     function showNews() as Void {
         if (_hasNews) {
             _hasNews = false;

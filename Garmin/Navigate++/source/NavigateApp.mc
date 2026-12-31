@@ -26,16 +26,16 @@ class NavigateApp extends Application.AppBase {
     }
 
     function onInactive(state as Dictionary?) as Void {
-        Steps.event("App inactive");
+        Steps.event("Told to be inactive");
     }
 
     function onStop(state as Dictionary?) as Void {
-        // The watch may say here why it closes the app.
-        Steps.event("App stopped" + (state == null || state.size() == 0 ? "" : ((state[:suspend] as Boolean?) == true ? ", suspended " : " ") + state));
+        // Only says that the watch told the app to stop, which can be long after it left the screen. The watch may say why.
+        Steps.event("Told to stop" + (state == null || state.size() == 0 ? "" : ((state[:suspend] as Boolean?) == true ? ", suspended " : " ") + state));
         Recording.discard();        // first, so that nothing else can keep it from happening
         var view = _view;
         if (view != null) {
-            view.noteScreen();      // it may have changed since the timer looked
+            view.noteScreen(true);  // it may have changed since the timer looked
             view.noteEnd();
             view.save();
             view.locator.stop();

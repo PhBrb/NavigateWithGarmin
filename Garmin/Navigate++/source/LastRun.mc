@@ -8,12 +8,15 @@ import Toybox.Time;
 // start tells it to the phone.
 module LastRun {
     const KEY = "run";
-    const VERSION = 236;                    // of the phone app that this belongs to, 236 is 2.36
+    const VERSION = 237;                    // of the phone app that this belongs to, 236 is 2.36
+    const ENDS = ["no end noted", "back button", "told to stop", "map hidden"] as Array<String>;
     const NOTE_MS = 60000;
     const HISTORY_KEY = "runs";
     const MAX_HISTORY = 6;
 
-    enum { CRASHED, BACK_BUTTON, CLOSED_BY_WATCH }
+    // What was noted about the end, not why it came: nothing, the back button, or that the watch told the app to stop.
+    // HIDDEN_FIRST is only for the list of runs: the map was hidden before, and nothing else is known or matters.
+    enum { NOT_NOTED, BACK_BUTTON, TOLD_TO_STOP, HIDDEN_FIRST }
 
     enum { SCREEN_OFF = 1, COMPASS_ON = 2, FROM_GLANCE = 4 }
     const SWITCHES_SHIFT = 3;               // the parts that were off follow, see Switches
@@ -40,7 +43,7 @@ module LastRun {
     var _hadPhone as Boolean = false;
 
     // Returns how the run before ended as two texts, or null. The first is "how,seconds it ran,seconds since
-    // then,flags,swipes", the second has the numbers of details(). After a crash nobody noted the end, so this
+    // then,flags,swipes", the second has the numbers of details(). Without a noted end, this
     // is from the last minute before it.
     function begin(fromGlance as Boolean) as Array<String>? {
         var report = null;
@@ -67,7 +70,7 @@ module LastRun {
         } catch (e) {
             System.println("Last run: " + e.getErrorMessage());
         }
-        store(CRASHED, flags(false, false), 0);
+        store(NOT_NOTED, flags(false, false), 0);
         return report;
     }
 
@@ -99,7 +102,7 @@ module LastRun {
         if (now - _nextNote >= 0) {
             _nextNote = now + NOTE_MS;
             if (Switches.isOn(Switches.SAVING)) {
-                store(CRASHED, flags(screenOff, compassOn), swipes);
+                store(NOT_NOTED, flags(screenOff, compassOn), swipes);
             }
         }
     }
@@ -109,7 +112,7 @@ module LastRun {
     function onHidden(screenOff as Boolean, compassOn as Boolean, swipes as Number) as Void {
         _hiddenTime = System.getTimer();
         if (Switches.isOn(Switches.SAVING)) {
-            store(CRASHED, flags(screenOff, compassOn), swipes);
+            store(NOT_NOTED, flags(screenOff, compassOn), swipes);
         }
     }
 
@@ -132,6 +135,9 @@ module LastRun {
         if (run.size() > HIDDEN) {
             short[1] = short[1] > run[HIDDEN] ? short[1] - run[HIDDEN] : 0;
             short[2] -= run[HIDDEN];
+            if (run[HIDDEN] > 0 && short[0] != BACK_BUTTON) {
+                short[0] = HIDDEN_FIRST;
+            }
         }
         var all = [short] as Array<Array<Number>>;
         if (runs instanceof Array) {
@@ -161,14 +167,14 @@ module LastRun {
                 text += ", " + Recording.TYPES[type - 1];
             }
             texts.add([end.day + "." + end.month + ". " + end.hour.format("%02d") + ":" + end.min.format("%02d") + " "
-                + (run[0] == BACK_BUTTON ? "button" : run[0] == CLOSED_BY_WATCH ? "watch" : "crash"),
+                + (ENDS[run[0]]),
                 text + (off.length() == 0 ? "" : ", off: " + off)] as Array<String>);
         }
         return texts;
     }
 
     function end(byButton as Boolean, screenOff as Boolean, compassOn as Boolean, swipes as Number) as Void {
-        store(byButton ? BACK_BUTTON : CLOSED_BY_WATCH, flags(screenOff, compassOn), swipes);
+        store(byButton ? BACK_BUTTON : TOLD_TO_STOP, flags(screenOff, compassOn), swipes);
     }
 
     function flags(screenOff as Boolean, compassOn as Boolean) as Number {

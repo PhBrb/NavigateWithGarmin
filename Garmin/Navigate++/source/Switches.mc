@@ -49,7 +49,7 @@ module Switches {
         menu.addItem(new WatchUi.MenuItem("Activity type", activityName(isOn(RECORDING) ? Recording.type : Recording.TYPES.size()),
             Recording.TYPE_KEY, null));
         menu.addItem(new WatchUi.MenuItem("Step log", Steps.MODES[Steps.mode], Steps.MODE_KEY, null));
-        menu.addItem(new WatchUi.MenuItem("Last steps", "before the watch closed the app", Steps.LAST_KEY, null));
+        menu.addItem(new WatchUi.MenuItem("Last steps", "of the last run without back button", Steps.LAST_KEY, null));
         for (var i = 0; i < NAMES.size(); i++) {
             if (i != RECORDING) {
                 menu.addItem(new WatchUi.ToggleMenuItem(NAMES[i], null, i, isOn(i), null));
