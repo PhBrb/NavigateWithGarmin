@@ -277,7 +277,8 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.map_info, it.fileName.removeSuffix(".nwgmap"), it.size / 1e6, date.format(Date(it.created))) +
                 if (it.file.isRated) "" else getString(R.string.map_unrated)
         } + state.failed.map { getString(R.string.map_failed, it) } +
-            if (state.maps.all { it.file.isRated }) emptyList() else listOf("", getString(R.string.maps_unrated))
+            (if (state.maps.all { it.file.isRated }) emptyList() else listOf("", getString(R.string.maps_unrated))) +
+            if (state.maps.all { it.file.hasFields }) emptyList() else listOf("", getString(R.string.maps_no_fields))
         val folder = when (state.folder) {
             Library.Folder.LOADING -> R.string.maps_loading
             Library.Folder.NONE -> if (lines.isEmpty()) R.string.maps_no_folder else null

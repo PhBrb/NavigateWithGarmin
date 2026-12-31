@@ -112,6 +112,7 @@
     <string name="map_failed">%1$s could not be read. Maps from an older version have to be made again.</string>
 
     <string name="map_unrated">, without marks for difficult paths</string>
+    <string name="maps_no_fields">Maps from before version 2.37 show fields and meadows only as outlines. Make them again to fill them.</string>
     <string name="maps_unrated">Some of your maps are from an older version. They show difficult paths and via ferratas like any other path, and the way back may use them. Make these maps again to change that.</string>
 
     <string name="make_title">Get a map</string>
@@ -236,6 +237,7 @@
     <string name="legend_none">Hide all</string>
     <string name="legend_close">Close</string>
     <string name="legend_detail">%1$s (only when zoomed in)</string>
+    <string name="legend_watch">What you switch off here also disappears on the watch. The watch then loads its map again.</string>
     <string name="legend_ratings">T3 to T6 are ratings of the hiking scale. Many paths have none in OpenStreetMap, so a path without red edges can be dangerous too.</string>
     <string name="kind_route">Planned route</string>
     <string name="kind_trail">Marked hiking trail</string>

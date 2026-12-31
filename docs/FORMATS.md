@@ -25,6 +25,7 @@ Lakes, forests, buildings and squares (8, 11, 14, 23) are solid areas: the point
 60 because the watch fills polygons of up to 64. Bigger areas are cut into several pieces. A hole is part
 of the outline, which goes to the hole and back on the same line. All other shapes with more than one
 point are lines. An area whose outline is not complete in the extract is stored as a line of class 7, 12 or 15.
+Class 28 is open green land such as fields, meadows, scrub and parks. All other areas are only outlines, class 12.
 
 Buildings are finer, with 8 steps (about 0.3 m) for each step of the grid. The first two points of the shape hold
 the first corner as x and y of two bytes each, counted 0..2040. Every further point is the step from the
@@ -47,7 +48,7 @@ importance, so a tile that is too big can simply be cut off after a whole shape.
 | 17 | minor road, 8 m | 18 | minor road, 13 m | 19 | major road, 14 m |
 | 20 | major road, 21 m | 21 | fence, hedge, wall * | 22 | driveway, parking aisle * |
 | 23 | square (solid) | 24 | path rated T3 | 25 | path rated T4 |
-| 26 | path rated T5 or T6 | 27 | via ferrata | | |
+| 26 | path rated T5 or T6 | 27 | via ferrata | 28 | field, meadow (solid) |
 
 Roads are lines in the middle of a band. The class says how wide the band is, including the pavements, cycle
 paths and opposite lanes beside it, which are left out of the map. Marked trails are kept.
@@ -64,7 +65,7 @@ All numbers are big-endian.
 
 | Size | Meaning |
 |---|---|
-| 8 | `NWGMAP6\n`. Version 5 is the same without the classes 24 to 27, version 4 also without 17 to 23 |
+| 8 | `NWGMAP7\n`. Version 6 is the same without class 28, version 5 also without 24 to 27, version 4 also without 17 to 23 |
 | 4 + n | length and JSON header: name, bbox, tiles, osm_timestamp, created, eps_m, attribution |
 | 4 | number of blocks |
 | 20 per block | block x (2), block y (2), file offset (8), compressed size (4), raw size (4) |
@@ -211,8 +212,8 @@ Then one entry for each class, below 128:
 | Bytes | Meaning |
 |---|---|
 | 1 | class |
-| 1 | layer; layers are drawn one after the other, symbols and texts always on top |
-| 1 | 0 line, 1 area, 2 symbol, 3 text; plus 4 for areas with the finer corners of buildings, plus 8 for lines whose width is on the ground |
+| 1 | layer; layers are drawn one after the other, texts and upright symbols always on top |
+| 1 | 0 line, 1 area, 2 symbol, 3 text; plus 4 for areas with the finer corners of buildings, plus 8 for lines whose width is on the ground, plus 16 for symbols that stay upright when the map turns |
 | 1 | highest level that still shows it, 255 for all |
 | 3 | colour |
 | 1 | line width in pixels, or in units of 0.1 m |
@@ -230,6 +231,7 @@ A part of a symbol has a shape (1: 0 polygon, 1 line, 2 disc, 3 circle), colour 
 points (1) and the points as signed x and y in pixels. A disc or circle has its centre and then a point whose x is
 the radius.
 
-A class may have one style in every layer. Shapes without a style are not drawn. A text is a shape whose first
+A class may have one style in every layer. Shapes without a style are not drawn. What is switched off
+in the legend of the phone app has none, and is left out of the tiles too. A text is a shape whose first
 point is its place and whose other bytes are UTF-8, filled up with a zero to an even number. The phone uses
 class 100 for it, but no map has texts yet.

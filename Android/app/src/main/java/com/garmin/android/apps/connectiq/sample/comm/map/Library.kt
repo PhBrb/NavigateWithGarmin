@@ -135,7 +135,7 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
         }
         // An older map of the same place must not hide the difficult paths. Where maps overlap at a border, one of
         // them may only have part of the tile.
-        return found.maxWithOrNull(compareBy({ it.first.file.isRated }, { it.second.size }))
+        return found.maxWithOrNull(compareBy({ it.first.file.isRated }, { it.first.file.hasFields }, { it.second.size }))
     }
 
     private fun load() {

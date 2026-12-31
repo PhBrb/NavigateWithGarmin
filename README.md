@@ -62,7 +62,7 @@ The phone app shows the same under "How to use the watch app".
 ### On the phone
 
 "Show map on this phone" opens the same map and route on the phone, with the phone's own GPS. It works without
-the watch. Its legend explains the symbols and hides what you do not need, on the phone only.
+the watch. Its legend explains the symbols and hides what you do not need, on the phone and on the watch.
 
 ## Develop
 

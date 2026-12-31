@@ -225,8 +225,20 @@ class MapAndRouteTest {
         assertNotEquals("the watch has to ask for the styles", Protocol.dataId(7, WatchOptions(compassNorth = true)), Protocol.dataId(7))
     }
 
+    @Test
+    fun whatTheLegendHidesDisappearsOnTheWatch() {
+        val hidden = WatchOptions(hidden = setOf(5, 12, 70))
+        val gone = setOf(5, 17, 18, 22, 23, 12, 28, 70)
+        assertEquals(checkStyles(WatchStyles.bytes(), true) - gone, checkStyles(WatchStyles.bytes(options = hidden), true, without = gone))
+        assertNotEquals("the watch has to load its map again", Protocol.dataId(7, hidden), Protocol.dataId(7))
+        val tile = byteArrayOf(3, 2, 0, 0, 9, 9, 70, 1, 4, 4, 17, 2, 0, 0, 9, 9, 28, 3, 0, 0, 9, 0, 9, 9, 64, 1, 5, 5)
+        val request = Protocol.parseRequest(listOf("q", 4, 99, 0, -1, -1, 10, 20))!!
+        val answer = Protocol.answer(99, request, { _, _ -> tile }, { it.joinToString() }, hidden)
+        assertEquals(listOf("t", 99, 0, 10, 20, "3, 2, 0, 0, 9, 9, 64, 1, 5, 5"), answer)
+    }
+
     /** Walks through the table like the watch does. */
-    private fun checkStyles(table: ByteArray, inMetres: Boolean, extra: Int? = null): Set<Int> {
+    private fun checkStyles(table: ByteArray, inMetres: Boolean, extra: Int? = null, without: Set<Int> = emptySet()): Set<Int> {
         val bytes = table.map { it.toInt() and 255 }
         assertEquals(1, bytes[0])
         var pos = 9 + 5 * bytes[8]
@@ -240,7 +252,7 @@ class MapAndRouteTest {
             repeat(parts) { pos += 6 + 2 * bytes[pos + 5] }
         }
         assertEquals("the position source and the flags come last", bytes.size, pos + 2)
-        assertEquals(((1..27) + (64..74) + WatchStyles.LABEL + listOfNotNull(extra)).toSet(), kinds.toSet())
+        assertEquals(((1..28) + (64..74) + WatchStyles.LABEL + listOfNotNull(extra)).toSet() - without, kinds.toSet())
         return kinds.toSet()
     }
 

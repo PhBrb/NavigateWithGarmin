@@ -104,7 +104,7 @@ object Protocol {
         val usable = if (canUsePhonePosition(request)) options else options.copy(source = PositionSource.WATCH)
         listOf("s", dataId, encode(WatchStyles.bytes(inMetres = request.version > 2, usable)))
     } else {
-        tilesMessage(dataId, request, tile, encode, roadsFirst)
+        tilesMessage(dataId, request, tile, encode, roadsFirst, options.hidden)
     }
 
     /**
@@ -116,10 +116,11 @@ object Protocol {
         request: Request,
         tile: (Int, Int) -> ByteArray,
         encode: (ByteArray) -> String,
-        roadsFirst: RoadsFirst?
+        roadsFirst: RoadsFirst?,
+        hidden: Set<Int>
     ): List<Any> {
         val whole = { x: Int, y: Int ->
-            Tiles.select(tile(x, y), request.level == 0, TILE_BYTES, buildings = request.version > 1)
+            Tiles.select(tile(x, y), request.level == 0, TILE_BYTES, request.version > 1, hidden)
         }
         val roads = roadsFirst?.takeIf { request.version > 1 }?.choose(request, MESSAGE_BYTES, whole).orEmpty()
         if (roads.isNotEmpty()) {

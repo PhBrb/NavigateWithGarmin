@@ -14,6 +14,7 @@ import com.garmin.android.apps.connectiq.sample.comm.link.WayGuide
 import com.garmin.android.apps.connectiq.sample.comm.make.Downloads
 import com.garmin.android.apps.connectiq.sample.comm.make.MapJob
 import com.garmin.android.apps.connectiq.sample.comm.map.Library
+import com.garmin.android.apps.connectiq.sample.comm.view.Legend
 import java.io.File
 import java.util.Date
 import java.util.concurrent.Executors
@@ -64,7 +65,7 @@ class NavigateApp : Application() {
         }
     val downloads by lazy { Downloads(File(cacheDir, "extracts"), "NavigatePlusPlus (Android app)") }
 
-    /** Change it on the main thread. */
+    /** Change it on the main thread. The legend itself remembers what is hidden. */
     @Volatile
     var options = WatchOptions()
         set(value) {
@@ -120,7 +121,7 @@ class NavigateApp : Application() {
         val source = PositionSource.values().firstOrNull { it.name == settings.getString(SOURCE, null) }
         options = WatchOptions(source ?: PositionSource.WATCH, settings.getBoolean(COMPASS_NORTH, false),
             settings.getBoolean(ROADS_FIRST, true), settings.getBoolean(REOPEN, true),
-            settings.getBoolean(TURNS, true), settings.getBoolean(IGNORE_COMPASS, false))
+            settings.getBoolean(TURNS, true), settings.getBoolean(IGNORE_COMPASS, false), Legend.hidden(this))
         watchStatus = getString(R.string.watch_stopped)
         library = Library(this) {
             library.state.let { turnGuide.prepare(it.route, it.dataId) }

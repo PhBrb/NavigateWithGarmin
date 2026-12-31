@@ -187,7 +187,7 @@ def town():
     for _ in range(300):
         ring({"building": "yes", **rnd.choice([{}, {}, {"amenity": "place_of_worship"}])},
              rnd.uniform(0, 4000), rnd.uniform(0, 4000), rnd.uniform(4, 60), rnd.randint(3, 9))
-    for tags in ({"natural": "water"}, {"landuse": "forest"}, {"landuse": "meadow"}, {"building": "yes"},
+    for tags in ({"natural": "water"}, {"landuse": "forest"}, {"landuse": "meadow"}, {"leisure": "pitch"}, {"building": "yes"},
                  {"highway": "pedestrian", "area": "yes"}):
         for corners in (5, 40, 400):
             ring(tags, rnd.uniform(0, 4000), rnd.uniform(0, 4000), corners * 3, corners)
@@ -273,6 +273,12 @@ class ConvertTest(unittest.TestCase):
     def test_open_outline_becomes_a_line(self):
         self.assertFalse(self.of(pm.WOOD))
         self.assertEqual(len({s[0] for s in self.of(pm.AREA)}), 1)
+
+    def test_only_open_green_land_is_filled(self):
+        for tags, kind in (({"landuse": "farmland"}, pm.FIELD), ({"natural": "scrub"}, pm.FIELD), ({"leisure": "park"}, pm.FIELD),
+                           ({"landuse": "industrial"}, pm.AREA), ({"leisure": "nature_reserve"}, pm.AREA),
+                           ({"landuse": "forest", "leisure": "park"}, pm.WOOD)):
+            self.assertEqual(pm.classify_way(tags), kind, tags)
 
     def test_hole_stays_empty_even_if_the_outer_way_has_tags(self):
         nodes = {i: (51.80 + y / 1000, 10.60 + x / 1000, {}) for i, (x, y) in enumerate(

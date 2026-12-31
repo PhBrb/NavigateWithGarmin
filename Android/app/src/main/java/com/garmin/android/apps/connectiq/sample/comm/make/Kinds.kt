@@ -28,6 +28,7 @@ internal object Kinds {
     const val ALPINE = 25    // T4
     const val EXTREME = 26   // T5 and T6
     const val FERRATA = 27
+    const val FIELD = 28
     const val PEAK = 64
     const val HUT = 65
     const val DRINK = 66
@@ -41,7 +42,7 @@ internal object Kinds {
     const val GATE = 74
 
     /** Drawn solid. Where the outline is not complete, a line of the other class is drawn instead. */
-    val SOLID = mapOf(WATER_AREA to WATER, WOOD to AREA, BUILDING to OTHER, SQUARE to PATH)
+    val SOLID = mapOf(WATER_AREA to WATER, WOOD to AREA, FIELD to AREA, BUILDING to OTHER, SQUARE to PATH)
 
     /** Roads come in three widths, given here in metres. */
     val ROAD_WIDTHS = mapOf(
@@ -54,9 +55,19 @@ internal object Kinds {
     /** Most important first. If a tile is too big for one message, the end is cut off. */
     val PRIORITY = listOf(FERRATA, EXTREME, ALPINE, DIFFICULT, TRAIL) + (PEAK..GATE) + listOf(
         PATH, TRACK, CYCLEWAY, ROAD_MINOR, MINOR_MEDIUM, MINOR_WIDE, ROAD_MAJOR, MAJOR_MEDIUM, MAJOR_WIDE, SQUARE,
-        WATER, WATER_AREA, WOOD, RAIL, BARRIER, POWER, BUILDING, AREA, DRIVEWAY, FENCE, OTHER
+        WATER, WATER_AREA, WOOD, RAIL, BARRIER, POWER, FIELD, BUILDING, AREA, DRIVEWAY, FENCE, OTHER
     )
     val RANK = IntArray(128).also { for ((i, kind) in PRIORITY.withIndex()) it[kind] = i }
+
+    /** Open green land. Other areas stay outlines, because they say little about the terrain or lie on top of others. */
+    private val FIELD_TAGS = mapOf(
+        "landuse" to setOf(
+            "farmland", "farm", "meadow", "grass", "orchard", "vineyard", "village_green", "recreation_ground",
+            "plant_nursery", "allotments", "greenfield"
+        ),
+        "natural" to setOf("grassland", "meadow", "heath", "scrub", "shrubbery", "fell", "tundra"),
+        "leisure" to setOf("park", "garden", "common", "golf_course")
+    )
 
     private val PATH_VALUES =
         setOf("path", "footway", "steps", "bridleway", "via_ferrata", "ladder", "scramble", "demanding_path")
@@ -161,6 +172,7 @@ internal object Kinds {
             natural == "cliff" || natural == "ridge" || natural == "arete" -> BARRIER
             natural == "tree_row" || "barrier" in tags -> FENCE
             "power" in tags -> POWER
+            FIELD_TAGS.any { (key, values) -> tags[key] in values } -> FIELD
             !natural.isNullOrEmpty() || !landuse.isNullOrEmpty() || "leisure" in tags -> AREA
             else -> OTHER
         }

@@ -13,12 +13,12 @@ import com.garmin.android.apps.connectiq.sample.comm.map.Tiles
 
 /** Explains the map. Every entry has a check mark that shows or hides its kind, and remembers it. */
 class Legend(private val list: LinearLayout, private val onChange: (hidden: Set<Int>) -> Unit) {
-    private val settings = list.context.getSharedPreferences("legend", Context.MODE_PRIVATE)
+    private val settings = settings(list.context)
     private val density = list.resources.displayMetrics.density
     private val painter = MapPainter(density)
     private val boxes = mutableMapOf<Int, CheckBox>()
 
-    var hidden: Set<Int> = settings.getStringSet(HIDDEN, null).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
+    var hidden: Set<Int> = hidden(list.context)
         private set
 
     init {
@@ -66,11 +66,17 @@ class Legend(private val list: LinearLayout, private val onChange: (hidden: Set<
         override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
-    private companion object {
-        const val HIDDEN = "hidden"
+    companion object {
+        private const val HIDDEN = "hidden"
+
+        private fun settings(context: Context) = context.getSharedPreferences("legend", Context.MODE_PRIVATE)
+
+        /** What is switched off, also while no map is open. */
+        fun hidden(context: Context): Set<Int> =
+            settings(context).getStringSet(HIDDEN, null).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
 
         /** All classes of docs/FORMATS.md. */
-        val ENTRIES = listOf(
+        private val ENTRIES = listOf(
             1 to R.string.kind_route, 2 to R.string.kind_trail, 3 to R.string.kind_path,
             Tiles.DIFFICULT to R.string.kind_difficult, Tiles.ALPINE to R.string.kind_alpine, Tiles.EXTREME to R.string.kind_extreme,
             16 to R.string.kind_cycleway, 4 to R.string.kind_track,

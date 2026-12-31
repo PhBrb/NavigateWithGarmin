@@ -17,6 +17,7 @@ class Style {
     var maxLevel as Number;         // hidden at higher levels
     var color as Number;
     var width as Number;
+    var upright as Boolean;         // a symbol that does not turn with the map
     var inMetres as Boolean;        // the width is in units of 0.1 m on the ground, not in pixels
     var parts as Array<Part> = [] as Array<Part>;
 
@@ -30,6 +31,7 @@ class Style {
         type = flags & 3;
         fine = (flags & 4) != 0;
         inMetres = (flags & 8) != 0;
+        upright = (flags & 16) != 0;
         maxLevel = reader.byte();
         color = reader.color();
         width = reader.byte();

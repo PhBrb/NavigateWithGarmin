@@ -34,8 +34,8 @@ class Symbol {
 }
 
 // Draws the map, north up, into an off-screen picture that is larger than the screen. The view then
-// only has to move and turn that picture. Symbols are kept apart, so that they stay upright. A map is
-// drawn in small steps, because the watch stops apps that compute for too long.
+// only has to move and turn that picture. Texts and a few kinds of symbols are kept apart, so that they stay
+// upright. All others are a part of the picture and turn with it, which costs no time later. A map is drawn in small steps, because the watch stops apps that compute for too long.
 //
 // The two pictures take 1 MB of the 2 MB graphics pool. Pictures with a palette would be smaller, but
 // the watch cannot turn those.
@@ -361,7 +361,9 @@ class MapRenderer {
                 } else {
                     var x = left + data[pos + 2] * stepX;
                     var y = top + data[pos + 3] * stepY;
-                    if (x >= 0 && x < _size && y >= 0 && y < _size && _nextSymbols.size() < MAX_SYMBOLS) {
+                    if (style.type == Draw.SYMBOL && !style.upright) {
+                        drawSymbol(dc, style, x, y);
+                    } else if (x >= 0 && x < _size && y >= 0 && y < _size && _nextSymbols.size() < MAX_SYMBOLS) {
                         var text = style.type == Draw.TEXT ? textOf(data, pos + 4, next) : null;
                         _nextSymbols.add(new Symbol(style, x, y, text));
                     }
@@ -377,6 +379,18 @@ class MapRenderer {
             _pos = pos;
         }
         return budget;
+    }
+
+    private function drawSymbol(dc as Dc, style as Style, x as Float, y as Float) as Void {
+        if (x <= -MARGIN || x >= _size + MARGIN || y <= -MARGIN || y >= _size + MARGIN) {
+            return;
+        }
+        var picture = style.picture();
+        if (picture != null) {
+            dc.drawBitmap(Math.round(x).toNumber() - style.middle, Math.round(y).toNumber() - style.middle, picture);
+        } else {
+            style.draw(dc, Math.round(x).toNumber(), Math.round(y).toNumber());
+        }
     }
 
     // Texts are padded with zeros or spaces to an even number of bytes.
