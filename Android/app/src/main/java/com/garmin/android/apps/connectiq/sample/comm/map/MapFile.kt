@@ -17,6 +17,9 @@ class MapFile(private val channel: FileChannel, private val owner: Closeable = c
 
     /** Whether the map knows difficult paths and via ferratas. Older ones show them like any other path. */
     val isRated: Boolean
+
+    /** Whether fields and meadows are areas to be filled. Older maps only have their outlines. */
+    val hasFields: Boolean
     private val index = HashMap<Long, Block>()
     private val cache = object : LinkedHashMap<Long, Map<Int, ByteArray>>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: Map.Entry<Long, Map<Int, ByteArray>>) = size > CACHED_BLOCKS
@@ -26,7 +29,8 @@ class MapFile(private val channel: FileChannel, private val owner: Closeable = c
         val start = read(0, MAGIC_SIZE + 4)
         val magic = ByteArray(MAGIC_SIZE) { start[it] }
         if (MAGICS.none { it.contentEquals(magic) }) throw IOException("Not a map file, or made by an older version")
-        isRated = MAGIC.contentEquals(magic)
+        hasFields = MAGIC.contentEquals(magic)
+        isRated = hasFields || VERSION_6.contentEquals(magic)
         val headerSize = start.getInt(MAGIC_SIZE)
         var position = MAGIC_SIZE + 4L
         info = JSONObject(String(read(position, headerSize).array(), Charsets.UTF_8))
@@ -95,10 +99,11 @@ class MapFile(private val channel: FileChannel, private val owner: Closeable = c
     companion object {
         private const val MAGIC_SIZE = 8
 
-        val MAGIC = "NWGMAP6\n".toByteArray()
+        val MAGIC = "NWGMAP7\n".toByteArray()
+        private val VERSION_6 = "NWGMAP6\n".toByteArray()
 
-        /** Versions 5 and 6 only added classes. */
-        private val MAGICS = listOf(MAGIC, "NWGMAP5\n".toByteArray(), "NWGMAP4\n".toByteArray())
+        /** Versions 5 to 7 only added classes. */
+        private val MAGICS = listOf(MAGIC, VERSION_6, "NWGMAP5\n".toByteArray(), "NWGMAP4\n".toByteArray())
         const val ENTRY_SIZE = 20
         const val BLOCK = 16
         private const val CACHED_BLOCKS = 12     // as many as the map screen shows when zoomed out

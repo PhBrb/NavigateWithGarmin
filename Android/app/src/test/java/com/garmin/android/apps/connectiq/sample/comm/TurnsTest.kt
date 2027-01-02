@@ -162,7 +162,11 @@ class TurnsTest {
         assertEquals(end.y * 2048, points.last().second.toDouble(), 1.0)
         assertTrue(points.zipWithNext().any { (a, b) -> a.third == b.third && a.second != b.second }) // the gap
         assertEquals(listOf(10_000, 305, 3, 5, 4, 1), turns.single().take(6))
-        assertEquals(0, TurnGuide.encode(far, emptyList()).size)
+        val (same, none) = decode(TurnGuide.encode(far, emptyList()))
+        assertEquals(points, same)
+        assertEquals(0, none.size)
+        val middle = points[points.size / 2]
+        assertEquals(middle.first xor middle.second xor points.last().third, TurnGuide.routeId(far))
     }
 
     @Test
@@ -179,6 +183,10 @@ class TurnsTest {
         assertEquals(3000, request.turnsFrom)
         assertNull(request.webError)
         assertNull(Protocol.parseRequest(listOf("q", 4, 99, 0, 2600, 5130, -104))!!.turnsFrom)
+        val ended = Protocol.parseRequest(listOf("q", 4, 99, 5, -1, -1, 123456789))!!
+        assertEquals(123456789, ended.endedRoute)
+        assertNull(ended.turnsFrom)
+        assertNull(ended.webError)
         assertNotEquals(Protocol.dataId(5), Protocol.dataId(5, WatchOptions(turns = false)))
 
         val encode = { bytes: ByteArray -> Base64.getEncoder().encodeToString(bytes) }
@@ -198,7 +206,10 @@ class TurnsTest {
         } while (bytes.size < total)
         assertTrue(total > 3000)
         assertEquals(guide.result!!.hints.size, decode(bytes).second.size)
-        assertEquals(0, guide.message(99, zigzag, 1, 0, false, encode)[2])
+        // Without turns, the watch still needs the line to notice the destination.
+        val line = Base64.getDecoder().decode(guide.message(99, zigzag, 1, 0, false, encode)[4] as String)
+        assertTrue(line.contentEquals(bytes.copyOf(line.size)))
+        assertTrue(TurnGuide.encode(zigzag, emptyList()).size < bytes.size)
         // Other maps may have other paths.
         assertEquals(-1, guide.message(99, zigzag, 2, 0, true, encode)[2])
         assertEquals(0, guide.message(99, null, 2, 0, true, encode)[2])

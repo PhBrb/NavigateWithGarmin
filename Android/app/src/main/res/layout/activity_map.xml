@@ -133,6 +133,24 @@
                     android:textColor="#B00000"
                     android:visibility="gone" />
 
+                <TextView
+                    android:id="@+id/legend_no_fields"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="8dp"
+                    android:text="@string/maps_no_fields"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
+                    android:paddingBottom="8dp"
+                    android:text="@string/legend_watch" />
+
                 <LinearLayout
                     android:id="@+id/legend_list"
                     android:layout_width="match_parent"

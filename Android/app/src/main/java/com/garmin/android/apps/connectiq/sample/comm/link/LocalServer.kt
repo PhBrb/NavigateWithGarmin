@@ -89,11 +89,14 @@ class LocalServer(
         val parameters = target.substringAfter('?', "").split('&')
         val fields = numbers(parameters, "q=") ?: return null
         val lastRun = numbers(parameters, "e=")?.filterNotNull()?.takeIf { it.size == 5 }
-        val details = numbers(parameters, "d=")?.filterNotNull()?.takeIf { it.size == 5 }
+        val details = numbers(parameters, "d=")?.filterNotNull()?.takeIf { it.size >= 5 }
         return Protocol.parseRequest(listOf("q") + fields)?.copy(
-            lastRun = lastRun, runDetails = details, goodbye = "b=1" in parameters
+            lastRun = lastRun, runDetails = details, lastSteps = steps(parameters), goodbye = "b=1" in parameters
         )
     }
+
+    private fun steps(parameters: List<String>) = parameters.firstOrNull { it.startsWith("s=") }
+        ?.let { URLDecoder.decode(it.substring(2), "UTF-8").split('|').map { step -> step.filter { c -> c >= ' ' } } }
 
     private fun numbers(parameters: List<String>, name: String) = parameters.firstOrNull { it.startsWith(name) }
         ?.let { URLDecoder.decode(it.substring(name.length), "UTF-8").split(',').map { number -> number.toIntOrNull() } }

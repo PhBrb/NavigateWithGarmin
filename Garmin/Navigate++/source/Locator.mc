@@ -27,8 +27,9 @@ class Fix {
 }
 
 // Finds the position with the GPS of the watch, of the phone, or both. The phone says which, together
-// with the styles. When only the phone is used, the GPS of the watch stays off to save its battery, and
-// comes on when the phone has sent no position for a while.
+// with the styles. The GPS of the watch needs much of its battery, so it only comes on when the phone wants it, or
+// when the phone has not answered for a minute. A phone that answers but knows no position is no reason: it says
+// so itself if it cannot find one.
 class Locator {
     enum {
         WATCH = 0,
@@ -37,13 +38,14 @@ class Locator {
     }
 
     private const STORAGE_KEY = "source";
-    private const PHONE_LOST_MS = 25000;
+    private const PHONE_LOST_MS = 60000;
     private const MAX_AGE_MS = 10000;       // of a position that is combined with a newer one
     private const METRES_PER_DEGREE = 111320.0d;
 
     private var _onFix as Method(lat as Double, lon as Double, quality as Number, speed as Float?, course as Float?) as Void;
     private var _source as Number = WATCH;
     private var _gpsOn as Boolean = false;
+    private var _answerTime as Number?;     // of the last answer, null until the phone has confirmed the source
     private var _phoneDeadline as Number = 0;
     private var _wasScreenOff as Boolean = false;
     private var _watch as Fix?;
@@ -66,7 +68,20 @@ class Locator {
         if (knownTime == 0 || (time != null && time.value() > knownTime)) {
             onPosition(info);
         }
-        switchGps(_source != PHONE);
+    }
+
+    // The app is hidden and does not use the position. After that, the phone gets time again to answer.
+    function pause() as Void {
+        switchGps(false);
+    }
+
+    function resume() as Void {
+        _phoneDeadline = System.getTimer() + PHONE_LOST_MS;
+    }
+
+    // Whether the watch looks for its position itself.
+    function isSearching() as Boolean {
+        return _gpsOn;
     }
 
     function stop() as Void {
@@ -78,8 +93,6 @@ class Locator {
             _source = source;
             Application.Storage.setValue(STORAGE_KEY, source);
             _phone = null;
-            _phoneDeadline = System.getTimer() + PHONE_LOST_MS;
-            switchGps(source != PHONE);
         }
     }
 
@@ -88,16 +101,16 @@ class Locator {
         return _source == PHONE ? 40000 : 15000;
     }
 
-    // Call regularly.
-    function check(isScreenOff as Boolean) as Void {
-        var now = System.getTimer();
-        if (_wasScreenOff) {        // meanwhile the watch hardly asked the phone
-            _phoneDeadline = now + PHONE_LOST_MS;
+    // Call regularly, with the time of the last answer from a phone whose styles the watch has, or null.
+    function check(isScreenOff as Boolean, answerTime as Number?) as Void {
+        if (answerTime != null && answerTime != _answerTime) {
+            _answerTime = answerTime;
+            _phoneDeadline = answerTime + PHONE_LOST_MS;
+        } else if (_wasScreenOff && _answerTime != null && !_gpsOn) {     // meanwhile the watch hardly asked the phone
+            _phoneDeadline = System.getTimer() + PHONE_LOST_MS;
         }
         _wasScreenOff = isScreenOff;
-        if (_source == PHONE && !isScreenOff && now - _phoneDeadline > 0) {
-            switchGps(true);
-        }
+        switchGps((_source != PHONE && _answerTime != null) || System.getTimer() - _phoneDeadline > 0);
     }
 
     private function switchGps(wanted as Boolean) as Void {
@@ -105,7 +118,7 @@ class Locator {
         if (on != _gpsOn) {
             _gpsOn = on;
             _watch = null;
-            System.println("GPS " + (on ? "on" : "off"));
+            Steps.event(!on ? "GPS off" : _source != PHONE && _answerTime != null ? "GPS on" : "GPS on, no answer from the phone");
             Position.enableLocationEvents(on ? Position.LOCATION_CONTINUOUS : Position.LOCATION_DISABLE, method(:onPosition));
         }
     }
@@ -156,10 +169,6 @@ class Locator {
         var fix = new Fix((data[0] as Number) / 10000000.0d, (data[1] as Number) / 10000000.0d, quality, metres,
             speed, course == null && speed < 0.4 ? 0.0 : course, now - (data[5] as Number) * 100);
         _phone = fix;
-        _phoneDeadline = now + PHONE_LOST_MS;
-        if (_source == PHONE) {
-            switchGps(false);
-        }
         var watch = _watch;
         // With both, the watch sets the pace as long as it has a position.
         if (_source == PHONE || watch == null || watch.quality < Position.QUALITY_POOR || now - watch.time > MAX_AGE_MS / 2) {

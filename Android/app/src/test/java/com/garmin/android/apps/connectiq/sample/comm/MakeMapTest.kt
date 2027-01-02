@@ -4,6 +4,7 @@ import com.garmin.android.apps.connectiq.sample.comm.make.Areas
 import com.garmin.android.apps.connectiq.sample.comm.make.Downloads
 import com.garmin.android.apps.connectiq.sample.comm.make.Extract
 import com.garmin.android.apps.connectiq.sample.comm.make.MapMaker
+import com.garmin.android.apps.connectiq.sample.comm.make.OsmFile
 import com.garmin.android.apps.connectiq.sample.comm.make.UnusableFile
 import com.garmin.android.apps.connectiq.sample.comm.map.MapFile
 import com.garmin.android.apps.connectiq.sample.comm.map.Tiles
@@ -122,6 +123,48 @@ class MakeMapTest {
         assertNull(Areas.parseCoordinates("Basel 2"))
         assertNull(Areas.parseCoordinates("89, 7"))
         assertEquals("A-B c", Areas.fileName("../A/B c. ".removePrefix("../")))
+    }
+
+    /** An .osm.pbf with nothing but a header, for 7 to 8 degrees east and 47 to 48 north. */
+    private fun headerOnly(): ByteArray {
+        fun varint(v: Long): ByteArray = if (v in 0..127) byteArrayOf(v.toByte()) else byteArrayOf((v and 127 or 128).toByte()) + varint(v ushr 7)
+        fun number(field: Int, v: Long) = varint(field * 8L) + varint(v)
+        fun bytes(field: Int, v: ByteArray) = varint(field * 8L + 2) + varint(v.size.toLong()) + v
+        val box = listOf(7L, 8L, 48L, 47L).mapIndexed { i, degrees -> number(i + 1, degrees * 2_000_000_000) }.reduce { a, b -> a + b }
+        val body = bytes(1, bytes(1, box) + number(32, 1700000000))
+        val head = bytes(1, "OSMHeader".toByteArray()) + number(3, body.size.toLong())
+        return byteArrayOf(0, 0, 0, head.size.toByte()) + head + body
+    }
+
+    @Test
+    fun findsTheFilesOnThePhone() {
+        val target = File(folder, "d").apply { mkdirs() }
+        fun add(name: String, content: ByteArray, days: Int = 0) = File(target, name).apply {
+            writeBytes(content)
+            setLastModified(System.currentTimeMillis() - days * 24 * 3600_000L)
+        }
+        add("download.bbbike.org_osm_bbbike_Basel_Basel.osm.pbf", headerOnly())
+        add("download.geofabrik.de_europe_some-region-latest.osm.pbf", headerOnly(), days = 29)
+        val old = add("download.geofabrik.de_europe_old-latest.osm.pbf", headerOnly(), days = 31)
+        add("download.geofabrik.de_europe_broken-latest.osm.pbf", "no such thing".toByteArray())
+        add("download.geofabrik.de_europe_half-latest.osm.pbf.part", headerOnly())
+        val list = add("download.geofabrik.de_index-v1.json", "list".toByteArray(), days = 99)
+        val downloads = Downloads(target, "test", 1)
+        val known = Extract.parseBbbike("Basel:::de:CH:eu:7.25 47.24 8.09 47.83:348791::\n")
+        val found = OsmFile.downloaded(downloads, known).associateBy { it.extract.name }
+        assertEquals(setOf("Basel", "some-region"), found.keys)
+        assertEquals("https://download.bbbike.org/osm/bbbike/Basel/Basel.osm.pbf", found["Basel"]!!.extract.url)
+        assertTrue(found["some-region"]!!.extract.url.startsWith("file:"))
+        assertEquals(1700000000L, found["Basel"]!!.date)
+        assertEquals(1.0, found["some-region"]!!.coverage(Areas.around(47.5, 7.5, 20.0))!!, 0.0)
+        assertEquals(0.0, found["some-region"]!!.coverage(Areas.around(50.0, 7.5, 20.0))!!, 0.0)
+        assertFalse("kept for long enough", old.exists())
+        assertTrue(list.exists())
+        assertEquals("list", downloads.savedText("https://download.geofabrik.de/index-v1.json"))
+        val town = FileInputStream(extract).use { OsmFile.read(it.channel, "town.osm.pbf", "content://town", known) }
+        assertEquals("town", town.extract.name)
+        assertNull("the file does not tell its area", town.coverage(Areas.around(47.0, 5.0, 10.0)))
+        assertThrows(UnusableFile::class.java) { FileInputStream(list).use { OsmFile.read(it.channel, "x", "", known) } }
     }
 
     /** Answers like a server that supports ranges, but hangs up after [limit] bytes. */

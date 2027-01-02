@@ -22,6 +22,8 @@ object Tiles {
     private const val FENCE = 21
     private const val DRIVEWAY = 22
     private const val SQUARE = 23
+    const val FIELD = 28
+    private const val AREA = 12
     private const val SIGN = 68
     private const val PARKING = 70
     private const val STOP = 73
@@ -40,8 +42,8 @@ object Tiles {
     const val FERRATA = 27
     val HARD = setOf(DIFFICULT, ALPINE, EXTREME, FERRATA)
 
-    /** Filled areas: lakes, forests, buildings and squares. */
-    val SOLID = setOf(8, 11, BUILDING, SQUARE)
+    /** Filled areas: lakes, forests, fields, buildings and squares. */
+    val SOLID = setOf(8, 11, FIELD, BUILDING, SQUARE)
 
     /** The route, trails, paths, tracks, cycle paths and roads. */
     private val ROADS = setOf(ROUTE, 2, 3, 4, 5, 6, 16, 17, 18, 19, 20) + HARD
@@ -53,6 +55,7 @@ object Tiles {
         17, 18, DRIVEWAY, SQUARE -> 5
         19, 20 -> 6
         FERRATA -> EXTREME
+        FIELD -> AREA
         else -> kind
     }
 
@@ -126,13 +129,15 @@ object Tiles {
 
     /**
      * Copies whole shapes from [tile] until [limit] bytes are used. Shapes are sorted by importance,
-     * so what falls off the end matters least.
+     * so what falls off the end matters least. [hidden] are classes of the legend to leave out.
      */
-    fun select(tile: ByteArray, details: Boolean, limit: Int, buildings: Boolean = true): ByteArray {
+    fun select(
+        tile: ByteArray, details: Boolean, limit: Int, buildings: Boolean = true, hidden: Set<Int> = emptySet()
+    ): ByteArray {
         val out = ByteArrayOutputStream()
         forEachShape(tile) { kind, start, count ->
             val size = 2 + 2 * count
-            if ((details || !isDetail(kind)) && (buildings || kind != BUILDING)) {
+            if ((details || !isDetail(kind)) && (buildings || kind != BUILDING) && legendKind(kind) !in hidden) {
                 if (out.size() + size > limit) return out.toByteArray()
                 out.write(tile, start - 2, size)
             }

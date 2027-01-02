@@ -40,6 +40,13 @@ class InfoPage(
         progress?.along?.let { if (abs(it - saved) > SAVE_METRES) save(it) }
     }
 
+    /** The next walk on this route begins at its start. */
+    @Synchronized
+    fun forget() {
+        settings.edit().remove(ROUTE).apply()
+        progress = null
+    }
+
     /** [speed] in metres per second is the average while walking, or null if the watch does not know it yet. */
     @Synchronized
     fun lines(speed: Double?): List<String> {

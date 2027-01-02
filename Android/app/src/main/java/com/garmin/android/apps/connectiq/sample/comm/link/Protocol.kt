@@ -15,6 +15,9 @@ object Protocol {
     private const val MESSAGE_BYTES = 3000
     private const val TILE_BYTES = 4000
 
+    /** Instead of a level, tells which route is finished. */
+    private const val ENDED_LEVEL = 5
+
     /** Instead of a level, asks for the turns of the route. */
     private const val TURNS_LEVEL = 6
 
@@ -37,15 +40,19 @@ object Protocol {
         val webError: Int? = null,
         /** The person is closing the watch app. */
         val goodbye: Boolean = false,
-        /** Goes with [lastRun]: seconds since the last pulse or -1, and since the screen went on or off, GPS quality, battery, memory in kB. */
+        /** Goes with [lastRun]: seconds since the last pulse or -1, and since the screen went on or off, GPS quality, battery, memory in kB, seconds in the background. */
         val runDetails: List<Int>? = null,
         /** How the watch app ended before: how, seconds it ran, seconds since then, flags, swipes to the right. */
         val lastRun: List<Int>? = null,
+        /** Goes with [lastRun]: what the watch app did and noticed right before, the newest first. */
+        val lastSteps: List<String>? = null,
         val speedCm: Int? = null,
         /** What the person has chosen about the way back, see [WayGuide.onAnswer]. */
         val wayAnswer: Int? = null,
         /** Asks for the turns of the route from this byte on, see [TurnGuide.message]. */
-        val turnsFrom: Int? = null
+        val turnsFrom: Int? = null,
+        /** The route whose destination the watch has reached, see [TurnGuide.routeId]. */
+        val endedRoute: Int? = null
     ) {
         val wantsInfo get() = level == INFO_LEVEL && tiles.isEmpty()
 
@@ -74,9 +81,10 @@ object Protocol {
         val position = if (version == 1 || numbers[3] < 0) null else Tiles.Point(numbers[3] / 256.0, numbers[4] / 256.0)
         // Tiles come in pairs. A single value after them is the error, or what goes with one of the special levels.
         val extra = numbers.last().takeIf { (numbers.size - header) % 2 == 1 }
-        return Request(version, numbers[1], level, position, tiles.take(MAX_TILES), extra.takeIf { level !in TURNS_LEVEL..INFO_LEVEL },
+        return Request(version, numbers[1], level, position, tiles.take(MAX_TILES), extra.takeIf { level !in ENDED_LEVEL..INFO_LEVEL },
             speedCm = extra.takeIf { level == INFO_LEVEL }, wayAnswer = extra.takeIf { level == WAY_LEVEL && tiles.isEmpty() },
-            turnsFrom = extra.takeIf { level == TURNS_LEVEL && tiles.isEmpty() })
+            turnsFrom = extra.takeIf { level == TURNS_LEVEL && tiles.isEmpty() },
+            endedRoute = extra.takeIf { level == ENDED_LEVEL && tiles.isEmpty() })
     }
 
     /** Joins the state of route and maps with the styles, so that the watch notices when any of them changes. */
@@ -96,7 +104,7 @@ object Protocol {
         val usable = if (canUsePhonePosition(request)) options else options.copy(source = PositionSource.WATCH)
         listOf("s", dataId, encode(WatchStyles.bytes(inMetres = request.version > 2, usable)))
     } else {
-        tilesMessage(dataId, request, tile, encode, roadsFirst)
+        tilesMessage(dataId, request, tile, encode, roadsFirst, options.hidden)
     }
 
     /**
@@ -108,10 +116,11 @@ object Protocol {
         request: Request,
         tile: (Int, Int) -> ByteArray,
         encode: (ByteArray) -> String,
-        roadsFirst: RoadsFirst?
+        roadsFirst: RoadsFirst?,
+        hidden: Set<Int>
     ): List<Any> {
         val whole = { x: Int, y: Int ->
-            Tiles.select(tile(x, y), request.level == 0, TILE_BYTES, buildings = request.version > 1)
+            Tiles.select(tile(x, y), request.level == 0, TILE_BYTES, request.version > 1, hidden)
         }
         val roads = roadsFirst?.takeIf { request.version > 1 }?.choose(request, MESSAGE_BYTES, whole).orEmpty()
         if (roads.isNotEmpty()) {
@@ -138,6 +147,9 @@ object Protocol {
 
     /** The lines of the info page, names and values in turn. */
     fun infoMessage(dataId: Int, lines: List<String>): List<Any> = listOf<Any>("i", dataId) + lines
+
+    /** Confirms that the phone knows about the finished route. */
+    fun endedMessage(dataId: Int): List<Any> = listOf("e", dataId)
 
     /** Tells the watch which data the phone has, so that it drops tiles of an older route or map. */
     fun dataMessage(dataId: Int): List<Any> = listOf("r", dataId)

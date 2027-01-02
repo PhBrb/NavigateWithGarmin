@@ -66,7 +66,12 @@ class MapActivity : AppCompatActivity() {
             app.library.state.route?.lines?.first()?.first()?.let { map.show(it.lat, it.lon) }
             showStatus()
         }
-        val legend = Legend(findViewById(R.id.legend_list)) { map.hidden = it }
+        val legend = Legend(findViewById(R.id.legend_list)) {
+            map.hidden = it
+            // The watch loads its map again after a change, so it gets several of them together.
+            map.removeCallbacks(tellWatch)
+            map.postDelayed(tellWatch, TELL_WATCH_MS)
+        }
         map.hidden = legend.hidden
         findViewById<View>(R.id.legend_all).setOnClickListener { legend.setAll(true) }
         findViewById<View>(R.id.legend_none).setOnClickListener { legend.setAll(false) }
@@ -83,6 +88,8 @@ class MapActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        map.removeCallbacks(tellWatch)
+        tellWatch.run()
         app.removeListener(refresh)
         locations.removeUpdates(listener)
         super.onStop()
@@ -97,6 +104,10 @@ class MapActivity : AppCompatActivity() {
         if (item.itemId != R.id.legend) return super.onOptionsItemSelected(item)
         showLegend(!closeLegend.isEnabled)
         return true
+    }
+
+    private val tellWatch = Runnable {
+        if (app.options.hidden != map.hidden) app.options = app.options.copy(hidden = map.hidden)
     }
 
     /** The legend takes the lower half, so that the effect on the map can be seen. */
@@ -166,6 +177,7 @@ class MapActivity : AppCompatActivity() {
         }
         findViewById<View>(R.id.show_route).isEnabled = state.route != null
         findViewById<View>(R.id.legend_unrated).visibility = if (state.maps.all { it.file.isRated }) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.legend_no_fields).visibility = if (state.maps.all { it.file.hasFields }) View.GONE else View.VISIBLE
         showStatus()
     }
 
@@ -190,5 +202,6 @@ class MapActivity : AppCompatActivity() {
 
     private companion object {
         const val GPS_LOST_NANOS = 20_000_000_000L
+        const val TELL_WATCH_MS = 2000L
     }
 }

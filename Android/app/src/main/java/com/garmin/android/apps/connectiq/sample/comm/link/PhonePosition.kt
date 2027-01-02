@@ -75,6 +75,9 @@ class PhonePosition(private val context: Context, private val onChange: () -> Un
         onChange()
     }
 
+    /** Whether it can find a position, now or in a while. */
+    fun canWork() = state() !in setOf(State.NO_PERMISSION, State.SWITCHED_OFF, State.NO_GPS)
+
     fun state(): State = when {
         !isAllowed(context) -> State.NO_PERMISSION
         !LocationManagerCompat.isLocationEnabled(locations) -> State.SWITCHED_OFF

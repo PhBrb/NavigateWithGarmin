@@ -225,8 +225,20 @@ class MapAndRouteTest {
         assertNotEquals("the watch has to ask for the styles", Protocol.dataId(7, WatchOptions(compassNorth = true)), Protocol.dataId(7))
     }
 
+    @Test
+    fun whatTheLegendHidesDisappearsOnTheWatch() {
+        val hidden = WatchOptions(hidden = setOf(5, 12, 70))
+        val gone = setOf(5, 17, 18, 22, 23, 12, 28, 70)
+        assertEquals(checkStyles(WatchStyles.bytes(), true) - gone, checkStyles(WatchStyles.bytes(options = hidden), true, without = gone))
+        assertNotEquals("the watch has to load its map again", Protocol.dataId(7, hidden), Protocol.dataId(7))
+        val tile = byteArrayOf(3, 2, 0, 0, 9, 9, 70, 1, 4, 4, 17, 2, 0, 0, 9, 9, 28, 3, 0, 0, 9, 0, 9, 9, 64, 1, 5, 5)
+        val request = Protocol.parseRequest(listOf("q", 4, 99, 0, -1, -1, 10, 20))!!
+        val answer = Protocol.answer(99, request, { _, _ -> tile }, { it.joinToString() }, hidden)
+        assertEquals(listOf("t", 99, 0, 10, 20, "3, 2, 0, 0, 9, 9, 64, 1, 5, 5"), answer)
+    }
+
     /** Walks through the table like the watch does. */
-    private fun checkStyles(table: ByteArray, inMetres: Boolean, extra: Int? = null): Set<Int> {
+    private fun checkStyles(table: ByteArray, inMetres: Boolean, extra: Int? = null, without: Set<Int> = emptySet()): Set<Int> {
         val bytes = table.map { it.toInt() and 255 }
         assertEquals(1, bytes[0])
         var pos = 9 + 5 * bytes[8]
@@ -239,16 +251,16 @@ class MapAndRouteTest {
             pos += 9
             repeat(parts) { pos += 6 + 2 * bytes[pos + 5] }
         }
-        assertEquals("the position source comes last", bytes.size, pos + 1)
-        assertEquals(((1..27) + (64..74) + WatchStyles.LABEL + listOfNotNull(extra)).toSet(), kinds.toSet())
+        assertEquals("the position source and the flags come last", bytes.size, pos + 2)
+        assertEquals(((1..28) + (64..74) + WatchStyles.LABEL + listOfNotNull(extra)).toSet() - without, kinds.toSet())
         return kinds.toSet()
     }
 
     @Test
     fun `there are styles for all options`() {
         val both = listOf(false, true)
-        for (source in PositionSource.values()) for (north in both) for (roads in both) for (reopen in both) {
-            val options = WatchOptions(source, north, roads, reopen)
+        for (source in PositionSource.values()) for (north in both) for (roads in both) for (notify in both) {
+            val options = WatchOptions(source, north, roads, notify)
             Protocol.dataId(1, options)
             for (inMetres in both) assertTrue(WatchStyles.bytes(inMetres, options).isNotEmpty())
         }
@@ -270,7 +282,8 @@ class MapAndRouteTest {
             Protocol.answer(99, Protocol.parseRequest(listOf("q", version, 0, 0, -1, -1))!!, { _, _ -> ByteArray(0) }, encode, phone)[2]
         assertEquals(encode(WatchStyles.bytes(options = phone)), styles(4))
         assertEquals(encode(WatchStyles.bytes()), styles(3))
-        assertEquals(1, WatchStyles.bytes(options = phone).last().toInt())
+        assertEquals(1, WatchStyles.bytes(options = phone).let { it[it.size - 2] }.toInt())
+        assertEquals(listOf(0, 1), listOf(false, true).map { WatchStyles.bytes(options = WatchOptions(ignoreCompass = it)).last().toInt() })
         assertEquals(listOf("p", 1, 2), Protocol.positionMessage(listOf(1, 2)))
 
         LocalServer(0, { if (Protocol.canUsePhonePosition(it)) listOf(518010000, 106010000, 5, 12, -1, 3) else null }) { listOf("t", 99, 0) }.use { server ->
@@ -325,18 +338,24 @@ class MapAndRouteTest {
         val request = Protocol.parseRequest(listOf("q", 4, 0, 0, -1, -1))!!
         fun report(vararg run: Int) = log.onRequest(request.copy(lastRun = run.toList()), false, "screen on")
         report(2, 1500, 60, 3, 0)
-        assertTrue(log.lastRun()!!.matches(Regex("Watch app closed by the watch on \\d+ [A-Z][a-z]+ ..:.. after 25 min, screen off, compass on")))
+        assertTrue(log.lastRun()!!.matches(Regex("Watch app: told to stop on \\d+ [A-Z][a-z]+ ..:.. after 25 min, screen off, compass on")))
         report(2, 1500, 60, 1 + 8 + 8 * 64 + (3 shl 24), 0)
         assertTrue(log.lastRun()!!.endsWith("after 25 min, screen off, switched off: GPS of the watch + pulse, recorded as indoor walking"))
         report(1, 65, 60, 0, 2)
         assertTrue(log.lastRun()!!.endsWith("after 1 min, swipes to the right: 2"))
         report(0, 0, 60, 0, 0)
-        assertTrue(log.lastRun()!!.contains("crashed"))
+        assertTrue(log.lastRun()!!.contains("nothing noted after that"))
         log.onRequest(request.copy(lastRun = listOf(0, 1300, 90, 1, 0), runDetails = listOf(45, 200, 4, 61, 310)), false, "screen on")
-        assertTrue(log.lastRun()!!.endsWith("after 21 min, screen off, last pulse 45 s before, screen changed 200 s before, " +
+        assertTrue(log.lastRun()!!.endsWith("after 21 min, no end noted, screen off, last pulse 45 s before, screen changed 200 s before, " +
             "GPS quality 4 of 4, battery 61 %, memory 310 kB"))
-        assertEquals(5, log.text().lines().indexOfFirst { it.startsWith("time,") })
-        assertEquals(5, saved.size)
+        log.onRequest(request.copy(lastRun = listOf(2, 200, 90, 1, 0), runDetails = listOf(75, 190, 4, 61, 310, 70, 236)), false, "screen on")
+        assertTrue(log.lastRun()!!.contains(" after 2 min, told to stop 70 s later, screen off when checked at the stop, last pulse 5 s before, screen changed 120 s before"))
+        assertTrue(log.lastRun()!!.endsWith("memory 310 kB, watch app 2.36"))
+        assertEquals(6, log.text().lines().indexOfFirst { it.startsWith("time,") })
+        assertEquals(6, saved.size)
+        val steps = listOf("App stopped, 0.0 s before", "Calculating, 0.3 s before, took 12 ms")
+        log.onRequest(request.copy(lastRun = listOf(2, 60, 90, 0, 0), lastSteps = steps), false, "screen on")
+        assertTrue(log.lastRun()!!.endsWith(". Last steps, the newest first, with the time before the last note: App stopped, 0.0 s before; Calculating, 0.3 s before, took 12 ms"))
         assertEquals(saved.last(), LoadLog({ 0L }, savedRuns = saved).lastRun())
         log.clear()
         assertTrue(saved.isEmpty())
@@ -355,6 +374,18 @@ class MapAndRouteTest {
     fun knowsTheWayBackFromTheWayOut() {
         val progress = RouteProgress(routeOf(0 to 0, 1000 to 0, 0 to 0))
         assertEquals(listOf(2000, 1500, 1050, 1000, 900, 500, 0), walk(progress, 0 to 5, 500 to 5, 950 to 5, 1000 to 0, 900 to 5, 500 to 5, 0 to 0))
+    }
+
+    @Test
+    fun noticesAStartOnTheWayBack() {
+        val route = routeOf(0 to 0, 1000 to 0, 0 to 0)
+        assertEquals(listOf(1400, 1430, 550, 200, 0), walk(RouteProgress(route), 600 to 5, 570 to 5, 550 to 5, 200 to 5, 0 to 0))
+        // The same for somebody who turns back early, and out again.
+        val progress = RouteProgress(route)
+        assertEquals(listOf(2000, 1400, 550, 500, 1450, 1400), walk(progress, 0 to 0, 600 to 5, 550 to 5, 500 to 5, 550 to 5, 600 to 5))
+        // Without a way back on the same path, one really walks backwards, and later forward again.
+        val oneWay = RouteProgress(routeOf(0 to 0, 1000 to 0, 1000 to 300, 0 to 300))
+        assertEquals(listOf(2300, 1700, 1800, 2100, 2000, 1700), walk(oneWay, 0 to 0, 600 to 0, 500 to 0, 200 to 0, 300 to 0, 600 to 0))
     }
 
     @Test

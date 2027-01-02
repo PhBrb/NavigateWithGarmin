@@ -19,8 +19,12 @@ class Tile {
 
 // The tiles received from the phone. Drops the farthest ones when it gets full.
 class TileCache {
-    private const MAX_TILES = 100;
+    private const MAX_TILES = 50;
     private const MAX_BYTES = 280000;
+
+    // How wide a tile is compared with its height. Without it, far tiles in the north would push out near ones in
+    // the east.
+    var shape as Double = 1.0d;
 
     private var _tiles as Dictionary<Long, Tile> = {} as Dictionary<Long, Tile>;
     private var _bytes as Number = 0;
@@ -43,6 +47,22 @@ class TileCache {
         return tile != null && tile.level <= level;
     }
 
+    // How far the middle of a tile is from a position in tiles, squared.
+    function distance(tileX as Number, tileY as Number, x as Double, y as Double) as Double {
+        var dx = (tileX + 0.5 - x) * shape;
+        var dy = tileY + 0.5 - y;
+        return dx * dx + dy * dy;
+    }
+
+    // Tiles from this distance on would be dropped as soon as they arrive, or null if all have room.
+    function limit(x as Double, y as Double) as Double? {
+        if (_tiles.size() < MAX_TILES) {
+            return null;
+        }
+        var last = farthest(x, y);
+        return distance(last.x, last.y, x, y);
+    }
+
     // x and y are the current position in tiles.
     function put(tile as Tile, x as Double, y as Double) as Void {
         var id = key(tile.x, tile.y);
@@ -62,9 +82,7 @@ class TileCache {
         var rest = _tiles.values() as Array<Tile>;
         var distances = [] as Array<Double>;
         for (var i = 0; i < rest.size(); i++) {
-            var dx = rest[i].x + 0.5 - x;
-            var dy = rest[i].y + 0.5 - y;
-            distances.add(dx * dx + dy * dy);
+            distances.add(distance(rest[i].x, rest[i].y, x, y));
         }
         var found = [] as Array<Tile>;
         var bytes = 0;
@@ -91,19 +109,22 @@ class TileCache {
         return data == null ? 0 : data.size();
     }
 
-    private function removeFarthest(x as Double, y as Double) as Void {
+    private function farthest(x as Double, y as Double) as Tile {
         var all = _tiles.values() as Array<Tile>;
         var worst = all[0];
-        var distance = -1.0d;
+        var most = -1.0d;
         for (var i = 0; i < all.size(); i++) {
-            var dx = all[i].x + 0.5 - x;
-            var dy = all[i].y + 0.5 - y;
-            var d = dx * dx + dy * dy;
-            if (d > distance) {
-                distance = d;
+            var d = distance(all[i].x, all[i].y, x, y);
+            if (d > most) {
+                most = d;
                 worst = all[i];
             }
         }
+        return worst;
+    }
+
+    private function removeFarthest(x as Double, y as Double) as Void {
+        var worst = farthest(x, y);
         _bytes -= size(worst);
         _tiles.remove(key(worst.x, worst.y));
     }

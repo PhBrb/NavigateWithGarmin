@@ -14,6 +14,7 @@ import com.garmin.android.apps.connectiq.sample.comm.link.WayGuide
 import com.garmin.android.apps.connectiq.sample.comm.make.Downloads
 import com.garmin.android.apps.connectiq.sample.comm.make.MapJob
 import com.garmin.android.apps.connectiq.sample.comm.map.Library
+import com.garmin.android.apps.connectiq.sample.comm.view.Legend
 import java.io.File
 import java.util.Date
 import java.util.concurrent.Executors
@@ -62,16 +63,27 @@ class NavigateApp : Application() {
             field = value
             notifyChanged()
         }
-    val downloads by lazy { Downloads(File(cacheDir, "extracts"), "NavigatePlusPlus (Android app)") }
+    val downloads by lazy {
+        // Not in the cache, where they were before version 2.38, because Android empties that when space gets low.
+        val folder = File(noBackupFilesDir, "extracts")
+        val old = File(cacheDir, "extracts")
+        if (old.exists() && !folder.exists()) old.renameTo(folder)
+        Downloads(folder, "NavigatePlusPlus (Android app)")
+    }
 
-    /** Change it on the main thread. */
+    /** Addresses of .osm.pbf files that the user has chosen for a map, to offer them again. */
+    var osmFiles: Set<String>
+        get() = settings.getStringSet(OSM_FILES, null).orEmpty().toSet()
+        set(value) = settings.edit().putStringSet(OSM_FILES, value).apply()
+
+    /** Change it on the main thread. The legend itself remembers what is hidden. */
     @Volatile
     var options = WatchOptions()
         set(value) {
             field = value
             settings.edit().putString(SOURCE, value.source.name).putBoolean(COMPASS_NORTH, value.compassNorth)
-                .putBoolean(ROADS_FIRST, value.roadsFirst).putBoolean(REOPEN, value.reopen)
-                .putBoolean(TURNS, value.turns).apply()
+                .putBoolean(ROADS_FIRST, value.roadsFirst).putBoolean(NOTIFY_CLOSED, value.notifyClosed)
+                .putBoolean(TURNS, value.turns).putBoolean(IGNORE_COMPASS, value.ignoreCompass).apply()
             notifyChanged()
         }
 
@@ -119,8 +131,8 @@ class NavigateApp : Application() {
         super.onCreate()
         val source = PositionSource.values().firstOrNull { it.name == settings.getString(SOURCE, null) }
         options = WatchOptions(source ?: PositionSource.WATCH, settings.getBoolean(COMPASS_NORTH, false),
-            settings.getBoolean(ROADS_FIRST, true), settings.getBoolean(REOPEN, true),
-            settings.getBoolean(TURNS, true))
+            settings.getBoolean(ROADS_FIRST, true), settings.getBoolean(NOTIFY_CLOSED, true),
+            settings.getBoolean(TURNS, true), settings.getBoolean(IGNORE_COMPASS, false), Legend.hidden(this))
         watchStatus = getString(R.string.watch_stopped)
         library = Library(this) {
             library.state.let { turnGuide.prepare(it.route, it.dataId) }
@@ -144,9 +156,11 @@ class NavigateApp : Application() {
         const val RUNS = "runs"
         const val COMPASS_NORTH = "compass_north"
         const val ROADS_FIRST = "roads_first"
-        const val REOPEN = "reopen"
+        const val NOTIFY_CLOSED = "reopen" // its name in older versions
         const val TURNS = "turns"
+        const val IGNORE_COMPASS = "ignore_compass"
         const val STOP_AFTER_GOODBYE = "stop_after_goodbye"
+        const val OSM_FILES = "osm_files"
         const val KEEP_DOWNLOADS = "keep_downloads"
     }
 }

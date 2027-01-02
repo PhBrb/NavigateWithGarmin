@@ -30,22 +30,11 @@
             android:layout_height="wrap_content"
             android:paddingTop="4dp" />
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-            <Button
-                android:id="@+id/open_on_watch"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/open_on_watch" />
-
-            <Button
-                android:id="@+id/start_stop"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/stop" />
-        </LinearLayout>
+        <Button
+            android:id="@+id/start_stop"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/stop" />
 
         <Button
             android:id="@+id/watch_help"
@@ -103,6 +92,25 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingTop="24dp"
+            android:text="@string/section_direction" />
+
+        <CheckBox
+            android:id="@+id/ignore_compass"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/ignore_compass" />
+
+        <TextView
+            style="@style/TextAppearance.AppCompat.Caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/ignore_compass_info" />
+
+        <TextView
+            style="@style/TextAppearance.AppCompat.Title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="24dp"
             android:text="@string/section_loading" />
 
         <CheckBox
@@ -146,25 +154,25 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingTop="24dp"
-            android:text="@string/section_reopen" />
+            android:text="@string/section_closed" />
 
         <CheckBox
-            android:id="@+id/reopen"
+            android:id="@+id/notify_closed"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/reopen" />
+            android:text="@string/notify_closed" />
 
         <TextView
             style="@style/TextAppearance.AppCompat.Caption"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/reopen_info" />
+            android:text="@string/notify_closed_info" />
 
         <Button
-            android:id="@+id/try_reopen"
+            android:id="@+id/try_closed"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/reopen_try" />
+            android:text="@string/closed_try" />
 
         <CheckBox
             android:id="@+id/stop_after_goodbye"

@@ -11,11 +11,22 @@ import java.util.concurrent.CancellationException
 class Downloads(private val folder: File, private val agent: String, private val pauseMs: Long = 3000) {
     class HttpError(val code: Int) : IOException("The server answered with error $code")
 
-    private fun file(url: String) = File(folder, url.substringAfter("://").replace(Regex("[^A-Za-z0-9.-]"), "_"))
+    private fun file(url: String) = File(folder, fileName(url))
 
     /** The downloaded extract, or null if it is missing or old. */
     fun existing(url: String): File? =
         file(url).takeIf { it.exists() && System.currentTimeMillis() - it.lastModified() < MAX_AGE_MS }
+
+    /** All downloaded extracts. Those that were kept for long enough are deleted. */
+    fun extracts(): List<File> {
+        val (kept, old) = folder.listFiles().orEmpty().filter { it.name.contains(".osm.pbf") }
+            .partition { System.currentTimeMillis() - it.lastModified() < MAX_AGE_MS }
+        old.forEach { it.delete() }
+        return kept.filter(OsmFile::isOne)
+    }
+
+    /** A small file from an earlier [text], however old, or null. Needs no connection. */
+    fun savedText(url: String): String? = file(url).takeIf { it.exists() }?.readText()
 
     fun delete(url: String) {
         file(url).delete()
@@ -43,7 +54,7 @@ class Downloads(private val folder: File, private val agent: String, private val
         return try {
             fetch(url, { false }) { _, _ -> }.readText()
         } catch (e: IOException) {
-            file(url).takeIf { it.exists() }?.readText() ?: throw e
+            savedText(url) ?: throw e
         }
     }
 
@@ -139,8 +150,10 @@ class Downloads(private val folder: File, private val agent: String, private val
             prepare()
         }
 
-    private companion object {
-        const val MAX_AGE_MS = 30L * 24 * 3600 * 1000
-        const val MAX_FAILURES = 5
+    companion object {
+        internal fun fileName(url: String) = url.substringAfter("://").replace(Regex("[^A-Za-z0-9.-]"), "_")
+
+        private const val MAX_AGE_MS = 30L * 24 * 3600 * 1000
+        private const val MAX_FAILURES = 5
     }
 }

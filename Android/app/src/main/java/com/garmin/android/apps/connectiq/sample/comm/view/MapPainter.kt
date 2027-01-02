@@ -61,6 +61,10 @@ class MapPainter(private val density: Float) {
         when {
             kind >= Tiles.FIRST_POI -> drawSymbol(canvas, Symbol(kind, width / 2, height / 2))
             kind in Tiles.SOLID -> canvas.drawRect(0f, 0f, width, height, paintOf(kind))
+            kind == OTHER_AREA -> {  // shares its entry with the fields
+                canvas.drawRect(0f, 0f, width, height, paintOf(Tiles.FIELD))
+                canvas.drawLine(0f, height - density, width, height - density, paintOf(kind, sample = true))
+            }
             else -> for (edge in listOf(true, false)) if (!edge || edgeColor(kind) != null) {
                 val inset = 4 * density
                 canvas.drawLine(inset, height / 2, width - inset, height / 2, paintOf(kind, edge, sample = true))
@@ -186,8 +190,8 @@ class MapPainter(private val density: Float) {
             }
             71 -> { // landmark
                 rgb(0x303030)
-                stroke(0f, -6f, 0f, 6f)
-                stroke(-4f, -2f, 4f, -2f)
+                stroke(0f, -5.5f, 0f, 5.5f)
+                stroke(-5.5f, 0f, 5.5f, 0f)
             }
             72 -> { // cave
                 rgb(0x606060)
@@ -195,10 +199,10 @@ class MapPainter(private val density: Float) {
                 dot(4.5f)
             }
             73 -> { // bus or train stop
-                rgb(0x2F80D8)
-                dot(4.5f)
-                rgb(0xFFFFFF)
-                dot(1.5f)
+                rgb(0x008A3C)
+                dot(5f)
+                rgb(0xFFDD00)
+                dot(3f)
             }
             else -> { // gate, stile and anything newer than this app
                 rgb(0x707070)
@@ -214,10 +218,11 @@ class MapPainter(private val density: Float) {
 
         private const val TILE_METRES = 556.6
         private const val CLASSES = 32
+        private const val OTHER_AREA = 12
 
         /** Drawn first to last: areas, other surroundings, roads, ways, and the planned route on top. */
         private val ORDER = listOf(
-            listOf(11, 8, 12, 14, 15, 13, 21, 10, 7), listOf(23, 22, 5, 17, 18, 6, 19, 20), listOf(9, 16, 4, 3, 2),
+            listOf(Tiles.FIELD, 11, 8, 12, 14, 15, 13, 21, 10, 7), listOf(23, 22, 5, 17, 18, 6, 19, 20), listOf(9, 16, 4, 3, 2),
             Tiles.HARD.toList(), listOf(1)
         )
 
@@ -242,6 +247,7 @@ class MapPainter(private val density: Float) {
             10 -> 0xCC0000    // cliff
             11 -> 0xC8E4BA    // forest
             12 -> 0xBCCF9A    // other area
+            Tiles.FIELD -> 0xEDF0C4 // field, meadow
             14 -> 0xC4C4C8    // building
             16 -> 0x8A3FC8    // cycle path
             21 -> 0xD9B0A8    // fence, hedge, wall

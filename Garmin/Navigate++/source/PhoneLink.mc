@@ -31,6 +31,7 @@ class PhoneLink {
     private const WAY_LEVEL = 7;            // instead of a level, asks for the way back to the route
     private const WAY_RETRY_MS = 4000;
     private const TURNS_LEVEL = 6;          // instead of a level, asks for the turns of the route
+    private const ENDED_LEVEL = 5;          // instead of a level, tells which route is finished
 
     private const PROBE_TIMEOUT_MS = 8000;
     private const PROBE_PAUSE_MS = 60000;   // doubles with every failure in a row
@@ -38,6 +39,7 @@ class PhoneLink {
 
     // How the app ended before, for the phone's log, until the phone has it. Only goes by web request.
     var lastRun as Array<String>?;
+    private var _webStep as Array?;
 
     // The lines that the phone adds to the info page, names and values in turn. It may send any number.
     var infoLines as Array<String> = [] as Array<String>;
@@ -74,6 +76,7 @@ class PhoneLink {
 
     var styles as StyleSheet?;
     private var _styleBytes as ByteArray?;
+    private var _isRouteHidden as Boolean = false;
 
     // A text from the phone and the time until which it is shown.
     private var _notice as String?;
@@ -81,6 +84,7 @@ class PhoneLink {
 
     // True after the phone has answered and until several requests stay without an answer.
     var connected as Boolean = false;
+    var answerTime as Number?;              // of the last answer that confirmed the styles
     private var _onGoodbye as (Method() as Void)?;
     var error as Number?;                   // of the last failure, a code of Toybox.Communications
     var loading as Boolean = false;         // also true for tiles that are only loaded ahead
@@ -124,6 +128,9 @@ class PhoneLink {
         _visible = visible;
         _level = level;
         var now = System.getTimer();
+        if (_styleBytes != null && turns.isEnded() != _isRouteHidden) {
+            makeStyles(_styleBytes as ByteArray);
+        }
         if (now - _notBefore < 0) {
             return;
         }
@@ -143,6 +150,16 @@ class PhoneLink {
             return;
         }
         _isProbing = false;
+        var ended = turns.endToTell();
+        if (ended != null && connected && _dataId != 0) {
+            turns.onTelling();
+            _waiting = _useWeb;         // an older phone app ignores it as a message
+            _notBefore = now + (_useWeb ? TIMEOUT_MS : WAY_RETRY_MS);
+            var news = header(ENDED_LEVEL, located);
+            news.add(ended);
+            ask(news);
+            return;
+        }
         var answer = wayBack.answerToSend();
         if (answer != null && located && _dataId != 0) {
             wayBack.onSent();
@@ -168,6 +185,9 @@ class PhoneLink {
         var missing = [] as Array<Number>;
         loadingVisible = false;
         if (located && _dataId != 0) {
+            if (reachX > 0) {
+                _cache.shape = reachY / reachX;
+            }
             missing = findMissing(reachX, reachY, level);
         }
         loading = missing.size() > 0;
@@ -218,6 +238,7 @@ class PhoneLink {
         if (_useWeb) {
             askByWeb(numbers);
         } else {
+            Steps.did("Asking by message");
             var message = ["q"] as Array<Communications.TransmitType>;
             message.addAll(numbers);
             Communications.transmit(message, null, new SendListener(method(:onSendFailed)));
@@ -234,7 +255,11 @@ class PhoneLink {
         if (report != null) {
             parameters["e"] = report[0];
             parameters["d"] = report[1];
+            if (report.size() > 2) {
+                parameters["s"] = report[2];
+            }
         }
+        _webStep = Steps.begin("Asking by web");
         Communications.makeWebRequest(URL, parameters, {
             :method => Communications.HTTP_REQUEST_METHOD_GET,
             :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON
@@ -268,24 +293,39 @@ class PhoneLink {
         }
     }
 
-    // The nearest missing tiles as x, y, x, y, ...
+    // The nearest missing tiles as x, y, x, y, ... Those in the corners of the square around the position are left
+    // out, because the screen is round.
     private function findMissing(reachX as Double, reachY as Double, level as Number) as Array<Number> {
         var found = [] as Array<Number>;
         var distances = [] as Array<Double>;
         var lastX = Math.floor(_x + reachX).toNumber();
         var lastY = Math.floor(_y + reachY).toNumber();
+        var limit = null as Double?;
+        var knowsLimit = false;
         for (var ty = Math.floor(_y - reachY).toNumber(); ty <= lastY; ty++) {
             for (var tx = Math.floor(_x - reachX).toNumber(); tx <= lastX; tx++) {
                 if (_cache.covers(tx, ty, level)) {
+                    continue;
+                }
+                if (reachX > 0) {
+                    var outX = outside(tx, _x) / reachX;
+                    var outY = outside(ty, _y) / reachY;
+                    if (outX * outX + outY * outY >= 1) {
+                        continue;
+                    }
+                }
+                if (!knowsLimit) {
+                    limit = _cache.limit(_x, _y);
+                    knowsLimit = true;
+                }
+                var d = _cache.distance(tx, ty, _x, _y);
+                if (limit != null && d >= limit && _cache.get(tx, ty) == null) {
                     continue;
                 }
                 if (tx + 1 > _x - reachX * _visible && tx < _x + reachX * _visible
                         && ty + 1 > _y - reachY * _visible && ty < _y + reachY * _visible) {
                     loadingVisible = true;
                 }
-                var dx = tx + 0.5 - _x;
-                var dy = ty + 0.5 - _y;
-                var d = dx * dx + dy * dy;
                 var i = distances.size();
                 if (i == _tilesPerRequest) {
                     if (d >= distances[i - 1]) {
@@ -310,6 +350,22 @@ class PhoneLink {
         return found;
     }
 
+    // How far a place is from the nearer edge of a tile, along one direction.
+    private function outside(tile as Number, place as Double) as Double {
+        return place < tile ? tile - place : (place > tile + 1 ? place - tile - 1 : 0.0d);
+    }
+
+    // The view notices new styles and draws the map again.
+    private function makeStyles(bytes as ByteArray) as Void {
+        var sheet = new StyleSheet(bytes);
+        _isRouteHidden = turns.isEnded();
+        if (_isRouteHidden) {
+            sheet.hideRoute();
+        }
+        styles = sheet;
+        _styleBytes = bytes;
+    }
+
     // Adds what this knows, or returns false if the phone has not answered yet.
     function saveTo(state as SavedState) as Boolean {
         var bytes = _styleBytes;
@@ -325,11 +381,10 @@ class PhoneLink {
     // If the phone has other data by now, its first answer replaces all this.
     function restore(state as SavedState) as Void {
         try {
-            styles = new StyleSheet(state.styles);
+            makeStyles(state.styles);
         } catch (e) {
             return;
         }
-        _styleBytes = state.styles;
         _dataId = state.dataId;
         _useWeb = canChange() ? state.useWeb : Switches.isOn(Switches.WEB);
         _hasWorked = true;
@@ -369,8 +424,13 @@ class PhoneLink {
 
     private function onFailure(code as Number) as Void {
         System.println("No answer: " + code + (_useWeb || _isProbing ? " web" : " message"));
+        Steps.did("No answer, " + code);
         if (_useWeb || _isProbing) {
             _webError = code;
+            var report = lastRun;
+            if (report != null && report.size() > 2) {
+                lastRun = report.slice(0, 2);       // in case the long text was the reason
+            }
         }
         if (_isProbing) {               // messages still work
             _isProbing = false;
@@ -410,6 +470,7 @@ class PhoneLink {
     }
 
     function onWeb(code as Number, data as Dictionary or String or PersistedContent.Iterator or Null) as Void {
+        Steps.finish(_webStep);
         if (code == 200 && data instanceof Dictionary && data["m"] instanceof Array) {
             if (!_useWeb) {
                 System.println("Back to web requests");
@@ -449,12 +510,17 @@ class PhoneLink {
     }
 
     private function receive(data as Array) as Void {
+        var step = Steps.begin("Reading an answer");
         try {
             read(data);
         } catch (e) {
             // A damaged message is as good as a lost one.
             System.println("Ignored message: " + e.getErrorMessage());
         }
+        if (_dataId != 0) {
+            answerTime = System.getTimer();
+        }
+        Steps.finish(step);
     }
 
     private function read(data as Array) as Void {
@@ -482,9 +548,8 @@ class PhoneLink {
         }
         var dataId = data[1] as Number;
         if (type.equals("s")) {
-            var bytes = decode(data[2] as String);
-            styles = new StyleSheet(bytes);
-            _styleBytes = bytes;
+            turns.onData(dataId);
+            makeStyles(decode(data[2] as String));
             _dataId = dataId;
             _cache.clear();
             _onTile.invoke(null);
@@ -514,6 +579,9 @@ class PhoneLink {
                 var part = data[4] as String;
                 turns.onPart(dataId, data[2] as Number, data[3] as Number, part.length() > 0 ? decode(part) : []b);
             }
+        } else if (type.equals("e")) {
+            turns.onTold();
+            _nextCheck = System.getTimer();     // the phone has other data in a moment
         } else if (type.equals("r")) {
             // The phone sends this by itself, so it does not tell whether the watch reaches the phone.
             connected = true;

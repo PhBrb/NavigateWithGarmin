@@ -10,12 +10,16 @@ class Symbol {
     var y as Float;
     private var _style as Style;
     private var _text as String?;
+    var picture as BufferedBitmap?;     // null if draw is needed
+    var middle as Number;
 
     function initialize(style as Style, atX as Float, atY as Float, text as String?) {
         _style = style;
         x = atX;
         y = atY;
         _text = text;
+        picture = text == null ? style.picture() : null;
+        middle = style.middle;
     }
 
     function draw(dc as Dc, screenX as Number, screenY as Number) as Void {
@@ -30,8 +34,8 @@ class Symbol {
 }
 
 // Draws the map, north up, into an off-screen picture that is larger than the screen. The view then
-// only has to move and turn that picture. Symbols are kept apart, so that they stay upright. A map is
-// drawn in small steps, because the watch stops apps that compute for too long.
+// only has to move and turn that picture. Texts and a few kinds of symbols are kept apart, so that they stay
+// upright. All others are a part of the picture and turn with it, which costs no time later. A map is drawn in small steps, because the watch stops apps that compute for too long.
 //
 // The two pictures take 1 MB of the 2 MB graphics pool. Pictures with a palette would be smaller, but
 // the watch cannot turn those.
@@ -357,7 +361,9 @@ class MapRenderer {
                 } else {
                     var x = left + data[pos + 2] * stepX;
                     var y = top + data[pos + 3] * stepY;
-                    if (x >= 0 && x < _size && y >= 0 && y < _size && _nextSymbols.size() < MAX_SYMBOLS) {
+                    if (style.type == Draw.SYMBOL && !style.upright) {
+                        drawSymbol(dc, style, x, y);
+                    } else if (x >= 0 && x < _size && y >= 0 && y < _size && _nextSymbols.size() < MAX_SYMBOLS) {
                         var text = style.type == Draw.TEXT ? textOf(data, pos + 4, next) : null;
                         _nextSymbols.add(new Symbol(style, x, y, text));
                     }
@@ -373,6 +379,18 @@ class MapRenderer {
             _pos = pos;
         }
         return budget;
+    }
+
+    private function drawSymbol(dc as Dc, style as Style, x as Float, y as Float) as Void {
+        if (x <= -MARGIN || x >= _size + MARGIN || y <= -MARGIN || y >= _size + MARGIN) {
+            return;
+        }
+        var picture = style.picture();
+        if (picture != null) {
+            dc.drawBitmap(Math.round(x).toNumber() - style.middle, Math.round(y).toNumber() - style.middle, picture);
+        } else {
+            style.draw(dc, Math.round(x).toNumber(), Math.round(y).toNumber());
+        }
     }
 
     // Texts are padded with zeros or spaces to an even number of bytes.
@@ -452,20 +470,37 @@ class MapRenderer {
         var py = ((y - _y) * _scaleY + _size / 2).toFloat();
         var left = dc.getWidth() / 2 - cos * px + sin * py;
         var top = dc.getHeight() / 2 - sin * px - cos * py;
-        var transform = new Graphics.AffineTransform();
-        transform.setMatrix([
-            cos, -sin, left,
-            sin, cos, top
-        ] as [Float, Float, Float, Float, Float, Float]);
-        dc.drawBitmap2(0, 0, bitmap, {
-            :transform => transform,
-            :filterMode => Graphics.FILTER_MODE_BILINEAR
-        });
-        for (var i = 0; i < _symbols.size(); i++) {
-            var symbol = _symbols[i];
+        if (cos == 1.0 && sin == 0.0) {      // north up, this is much less work than turning the picture
+            dc.drawBitmap(Math.round(left).toNumber(), Math.round(top).toNumber(), bitmap);
+        } else {
+            var transform = new Graphics.AffineTransform();
+            transform.setMatrix([
+                cos, -sin, left,
+                sin, cos, top
+            ] as [Float, Float, Float, Float, Float, Float]);
+            dc.drawBitmap2(0, 0, bitmap, {
+                :transform => transform,
+                :filterMode => Graphics.FILTER_MODE_BILINEAR
+            });
+        }
+        var right = dc.getWidth() + 10;
+        var bottom = dc.getHeight() + 10;
+        var symbols = _symbols;
+        var count = symbols.size();
+        for (var i = 0; i < count; i++) {
+            var symbol = symbols[i];
             var screenX = (left + cos * symbol.x - sin * symbol.y).toNumber();
+            if (screenX <= -10 || screenX >= right) {
+                continue;
+            }
             var screenY = (top + sin * symbol.x + cos * symbol.y).toNumber();
-            if (screenX > -10 && screenX < dc.getWidth() + 10 && screenY > -10 && screenY < dc.getHeight() + 10) {
+            if (screenY <= -10 || screenY >= bottom) {
+                continue;
+            }
+            var picture = symbol.picture;
+            if (picture != null) {
+                dc.drawBitmap(screenX - symbol.middle, screenY - symbol.middle, picture);
+            } else {
                 symbol.draw(dc, screenX, screenY);
             }
         }

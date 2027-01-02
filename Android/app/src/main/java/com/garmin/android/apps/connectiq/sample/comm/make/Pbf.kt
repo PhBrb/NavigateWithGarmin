@@ -135,11 +135,29 @@ internal class PbfFile(private val channel: FileChannel) {
         return out
     }
 
-    /** When the data was taken from OpenStreetMap, in seconds, or null. */
-    fun timestamp(header: Blob): Long? {
-        val fields = Fields(content(header))
-        while (fields.next()) if (fields.number == 32) return fields.varint() else fields.skip()
-        return null
+    /** [timestamp] is when the data was taken from OpenStreetMap, in seconds. The box is a rectangle around the data. */
+    class Header(val timestamp: Long?, val box: MapMaker.Area?)
+
+    /** The header of a file, which comes first. */
+    fun header(): Header = header(blobs().firstOrNull { it.isHeader } ?: throw UnusableFile("Not an .osm.pbf file"))
+
+    fun header(blob: Blob): Header {
+        val fields = Fields(content(blob))
+        var timestamp: Long? = null
+        var box: MapMaker.Area? = null
+        while (fields.next()) when (fields.number) {
+            1 -> box = box(fields.message())
+            32 -> timestamp = fields.varint()
+            else -> fields.skip()
+        }
+        return Header(timestamp, box)
+    }
+
+    /** Left, right, top and bottom in 1e-9 degrees. */
+    private fun box(fields: Fields): MapMaker.Area? {
+        val sides = arrayOfNulls<Double>(5)
+        while (fields.next()) if (fields.number in 1..4) sides[fields.number] = fields.signed() / 1e9 else fields.skip()
+        return MapMaker.Area(sides[1] ?: return null, sides[4] ?: return null, sides[2] ?: return null, sides[3] ?: return null)
     }
 
     private fun read(position: Long, size: Int): ByteArray {

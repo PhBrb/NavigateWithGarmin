@@ -45,9 +45,8 @@ class WatchService : Service() {
     private lateinit var connectIQ: ConnectIQ
     private lateinit var position: PhonePosition
     private val roadsFirst = RoadsFirst()
-    private val reopener = Reopener(SystemClock::elapsedRealtime)
-    private val notifyClosed = Runnable { if (!stopped) notifyClosed() }
-    private val reopenAlarm = Alarm("reopen") { checkReopener() }
+    private val silence = SilenceTimer(SystemClock::elapsedRealtime)
+    private val silenceAlarm = Alarm("silence") { checkSilence() }
 
     /** The person closed the watch app, so the notification of this service should not stay forever. */
     private val stopAlarm = Alarm("stop") {
@@ -129,7 +128,6 @@ class WatchService : Service() {
         app.phonePosition = positionStatus()
         app.stoppedByItself = false
         stopAlarm.cancel()
-        if (intent?.action == ACTION_OPEN && ready) openOnWatch()
         if (intent?.action == ACTION_TEST_WEB) startTest()
         if (intent?.action == ACTION_NOTIFY) notifyClosed()
         return START_STICKY
@@ -138,7 +136,7 @@ class WatchService : Service() {
     override fun onDestroy() {
         stopped = true
         main.removeCallbacksAndMessages(null)
-        reopenAlarm.cancel()
+        silenceAlarm.cancel()
         stopAlarm.cancel()
         server?.close()
         position.stop()
@@ -253,7 +251,7 @@ class WatchService : Service() {
             return
         }
         if (request.tiles.isEmpty() && request.dataId == dataId() && !request.wantsInfo &&
-            request.wayAnswer == null && request.turnsFrom == null) {
+            request.wayAnswer == null && request.turnsFrom == null && request.endedRoute == null) {
             app.infoPage.onPosition(app.library.state.route, request.position)
             showActive()
             val way = wayFor(request)
@@ -263,7 +261,8 @@ class WatchService : Service() {
                 sentWay = way
                 listOf<Any>("w") + way
             } else {
-                Protocol.positionMessage(fields ?: return)
+                // Without a position, the watch at least has to know that the phone still answers.
+                fields?.let(Protocol::positionMessage) ?: if (usesPhone()) Protocol.dataMessage(dataId()) else return
             }
             sending = true
             transmit(device, message) {}
@@ -288,11 +287,24 @@ class WatchService : Service() {
         return "screen " + (if (power.isInteractive) "on" else "off") + if (power.isPowerSaveMode) " battery saver" else ""
     }
 
-    private fun dataId() = Protocol.dataId(app.library.state.dataId, app.options)
+    private fun dataId() = Protocol.dataId(app.library.state.dataId, watchOptions())
+
+    /** The watch keeps its own GPS off as long as this phone answers, so it has to know if this phone can't help. */
+    private fun watchOptions() = app.options.let {
+        if (it.source == PositionSource.PHONE && !position.canWork()) it.copy(source = PositionSource.WATCH) else it
+    }
 
     private fun messageFor(request: Protocol.Request, byMessage: Boolean): List<Any> {
         app.infoPage.onPosition(app.library.state.route, request.position)
         val dataId = dataId()
+        val ended = request.endedRoute
+        if (ended != null) { // also if the maps have changed since then
+            app.library.state.route?.takeIf { TurnGuide.routeId(it) == ended }?.let {
+                app.infoPage.forget()
+                app.library.finishRoute(it)
+            }
+            return Protocol.endedMessage(dataId)
+        }
         val wayAnswer = request.wayAnswer
         if (wayAnswer != null && request.dataId == dataId) {
             app.wayGuide.onAnswer(wayAnswer)
@@ -304,7 +316,7 @@ class WatchService : Service() {
             return app.turnGuide.message(dataId, state.route, state.dataId, turnsFrom, app.options.turns) { Base64.encodeToString(it, Base64.NO_WRAP) }
         }
         if (request.wantsInfo && request.dataId == dataId) return Protocol.infoMessage(dataId, app.infoPage.lines(request.speed))
-        return Protocol.answer(dataId, request, app.library::tile, { Base64.encodeToString(it, Base64.NO_WRAP) }, app.options,
+        return Protocol.answer(dataId, request, app.library::tile, { Base64.encodeToString(it, Base64.NO_WRAP) }, watchOptions(),
             roadsFirst.takeIf { byMessage && app.options.roadsFirst }) // web requests are fast without it
     }
 
@@ -386,17 +398,11 @@ class WatchService : Service() {
         if (next != null) next() else announceData()
     }
 
-    private fun openOnWatch() = guarded {
-        val device = devices.firstOrNull(::isConnected) ?: return@guarded
-        connectIQ.openApplication(device, watchApp) { _, _, status -> Log.d(TAG, "Open on watch: $status") }
-    }
-
     private fun onContact(goodbye: Boolean = false) {
         if (stopped) return
-        if (goodbye) reopener.onGoodbye() else reopener.onContact()
-        main.removeCallbacks(notifyClosed)
+        if (goodbye) silence.onGoodbye() else silence.onContact()
         NotificationManagerCompat.from(this).cancel(CLOSED_NOTIFICATION)
-        scheduleReopener()
+        scheduleSilence()
         if (goodbye && app.stopAfterGoodbye) stopAlarm.set(SystemClock.elapsedRealtime() + STOP_MS) else stopAlarm.cancel()
     }
 
@@ -427,61 +433,41 @@ class WatchService : Service() {
         }
     }
 
-    private fun scheduleReopener() {
-        val due = reopener.due
-        if (due == null) reopenAlarm.cancel() else reopenAlarm.set(due)
+    private fun scheduleSilence() {
+        val due = silence.due
+        if (due == null) silenceAlarm.cancel() else silenceAlarm.set(due)
     }
 
-    private fun checkReopener() {
+    private fun checkSilence() {
         if (stopped) return
-        val device = devices.firstOrNull(::isConnected)
-        if (reopener.check(ready && device != null) && app.options.reopen && device != null) offerToReopen(device)
-        scheduleReopener()
+        if (silence.check(ready && devices.any(::isConnected)) && app.options.notifyClosed) {
+            val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
+            app.loadLog.note("Nothing heard from the watch app for ${SilenceTimer.SILENCE_MS / 1000} s, notified at $time")
+            notifyClosed()
+        }
+        scheduleSilence()
     }
 
-    private fun offerToReopen(device: IQDevice) = guarded {
-        if (reopener.offers == 1) {
-            // On the watch the notification would cover the question, so it leaves some time to answer that.
-            val power = getSystemService(Context.POWER_SERVICE) as PowerManager
-            power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NavigatePlusPlus:closed").acquire(PROMPT_MS + 1000)
-            main.postDelayed(notifyClosed, PROMPT_MS)
-        }
-        connectIQ.openApplication(device, watchApp) { _, _, status ->
-            main.post {
-                if (stopped) return@post
-                val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date())
-                app.loadLog.note("Watch app quiet, offered to reopen it at $time: ${status.name}")
-                if (status == ConnectIQ.IQOpenApplicationStatus.APP_IS_ALREADY_RUNNING) {
-                    main.removeCallbacks(notifyClosed)
-                    reopener.onStillOpen()
-                    scheduleReopener()
-                }
-            }
-        }
-    }
-
-    /** Garmin Connect shows the notifications of the phone on the watch, together with their buttons. */
+    /** Garmin Connect shows the notifications of the phone on the watch. */
     private fun notifyClosed() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(
-                CLOSED_CHANNEL, getString(R.string.reopen_channel), NotificationManager.IMPORTANCE_HIGH
+                CLOSED_CHANNEL, getString(R.string.closed_channel), NotificationManager.IMPORTANCE_HIGH
             ))
         }
-        val intent = Intent(this, WatchService::class.java).setAction(ACTION_OPEN)
-        val open = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            PendingIntent.getForegroundService(this, 1, intent, PendingIntent.FLAG_IMMUTABLE)
-        } else {
-            PendingIntent.getService(this, 1, intent, PendingIntent.FLAG_IMMUTABLE)
-        }
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
         val notification = NotificationCompat.Builder(this, CLOSED_CHANNEL)
-            .setContentTitle(getString(R.string.reopen_title))
-            .setContentText(getString(R.string.reopen_text))
+            .setContentTitle(getString(R.string.closed_title))
+            .setContentText(getString(R.string.closed_text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(getString(R.string.closed_text)))
             .setSmallIcon(R.drawable.ic_notification)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(open)
-            .addAction(R.drawable.ic_notification, getString(R.string.reopen_action), open)
-            .setTimeoutAfter(Reopener.GIVE_UP_MS)
+            .setAutoCancel(true)
+            .setTimeoutAfter(SilenceTimer.GIVE_UP_MS)
             .build()
         try {
             NotificationManagerCompat.from(this).notify(CLOSED_NOTIFICATION, notification)
@@ -527,9 +513,7 @@ class WatchService : Service() {
         private const val CHANNEL = "watch"
         private const val CLOSED_CHANNEL = "closed"
         private const val CLOSED_NOTIFICATION = 3
-        private const val PROMPT_MS = 15_000L
         private const val STOP_MS = 600_000L
-        private const val ACTION_OPEN = "open"
         private const val ACTION_TEST_WEB = "test web"
         private const val ACTION_NOTIFY = "notify"
 
@@ -538,11 +522,7 @@ class WatchService : Service() {
         private const val WATCH_APP_ID = "1c673eb3-949a-4ada-8cb6-a3a43df81981"
         private const val SEND_TIMEOUT_MS = 30_000L
 
-        fun start(context: Context, openOnWatch: Boolean = false) {
-            val intent = Intent(context, WatchService::class.java)
-            if (openOnWatch) intent.action = ACTION_OPEN
-            ContextCompat.startForegroundService(context, intent)
-        }
+        fun start(context: Context) = ContextCompat.startForegroundService(context, Intent(context, WatchService::class.java))
 
         fun testWeb(context: Context) = ContextCompat.startForegroundService(
             context, Intent(context, WatchService::class.java).setAction(ACTION_TEST_WEB)

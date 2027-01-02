@@ -45,7 +45,7 @@ from bisect import bisect_left
 from collections import Counter
 from itertools import accumulate
 
-MAGIC = b"NWGMAP6\n"
+MAGIC = b"NWGMAP7\n"
 TILES_PER_DEG = 200          # tile size 0.005 degrees
 GRID = 255                   # coordinates inside a tile are 0..255
 BLOCK = 16                   # a block holds BLOCK x BLOCK tiles
@@ -65,10 +65,11 @@ WATER, WATER_AREA, RAIL, BARRIER, WOOD = 7, 8, 9, 10, 11
 AREA, POWER, BUILDING, OTHER, CYCLEWAY = 12, 13, 14, 15, 16
 MINOR_MEDIUM, MINOR_WIDE, MAJOR_MEDIUM, MAJOR_WIDE, FENCE, DRIVEWAY, SQUARE = 17, 18, 19, 20, 21, 22, 23
 DIFFICULT, ALPINE, EXTREME, FERRATA = 24, 25, 26, 27     # T3, T4, T5 and T6, via ferrata
+FIELD = 28
 PEAK, HUT, DRINK, VIEW, SIGN, CAMP, PARKING, LANDMARK, CAVE, STOP, GATE = range(64, 75)
 
 # Drawn solid. Where the outline is not complete, a line of the other class is drawn instead.
-SOLID = {WATER_AREA: WATER, WOOD: AREA, BUILDING: OTHER, SQUARE: PATH}
+SOLID = {WATER_AREA: WATER, WOOD: AREA, FIELD: AREA, BUILDING: OTHER, SQUARE: PATH}
 
 # Roads come in three widths, given here in metres.
 ROAD_WIDTHS = {ROAD_MINOR: [(4, ROAD_MINOR), (8, MINOR_MEDIUM), (13, MINOR_WIDE)],
@@ -80,7 +81,7 @@ CLASS_NAMES = {
     TRAIL: "marked trail", PATH: "path", TRACK: "track", ROAD_MINOR: "minor road",
     ROAD_MAJOR: "major road", WATER: "stream/river", WATER_AREA: "lake",
     RAIL: "railway/lift", BARRIER: "cliff/barrier", WOOD: "forest",
-    AREA: "other area", POWER: "power line", BUILDING: "building", OTHER: "other",
+    FIELD: "field/meadow", AREA: "other area", POWER: "power line", BUILDING: "building", OTHER: "other",
     CYCLEWAY: "cycle path", FENCE: "fence/hedge/wall", DRIVEWAY: "driveway/parking aisle",
     SQUARE: "square",
     DIFFICULT: "difficult, T3", ALPINE: "difficult, T4", EXTREME: "difficult, T5/6", FERRATA: "via ferrata",
@@ -94,8 +95,17 @@ CLASS_NAMES = {
 # Most important first. If a tile is too big for one message, the end is cut off.
 PRIORITY = ([FERRATA, EXTREME, ALPINE, DIFFICULT, TRAIL] + list(range(PEAK, GATE + 1)) +
             [PATH, TRACK, CYCLEWAY, ROAD_MINOR, MINOR_MEDIUM, MINOR_WIDE, ROAD_MAJOR, MAJOR_MEDIUM,
-             MAJOR_WIDE, SQUARE, WATER, WATER_AREA, WOOD, RAIL, BARRIER, POWER, BUILDING, AREA, DRIVEWAY, FENCE, OTHER])
+             MAJOR_WIDE, SQUARE, WATER, WATER_AREA, WOOD, RAIL, BARRIER, POWER, FIELD, BUILDING, AREA,
+             DRIVEWAY, FENCE, OTHER])
 RANK = {c: i for i, c in enumerate(PRIORITY)}
+
+# Open green land. Other areas stay outlines, because they say little about the terrain or lie on top of others.
+FIELD_TAGS = {
+    "landuse": {"farmland", "farm", "meadow", "grass", "orchard", "vineyard", "village_green", "recreation_ground",
+                "plant_nursery", "allotments", "greenfield"},
+    "natural": {"grassland", "meadow", "heath", "scrub", "shrubbery", "fell", "tundra"},
+    "leisure": {"park", "garden", "common", "golf_course"},
+}
 
 PATH_VALUES = {"path", "footway", "steps", "bridleway", "via_ferrata", "ladder", "scramble", "demanding_path"}
 MAJOR_VALUES = {"motorway", "trunk", "primary", "secondary", "tertiary",
@@ -222,6 +232,8 @@ def classify_way(tags):
         return FENCE
     if "power" in tags:
         return POWER
+    if any(tags.get(key) in values for key, values in FIELD_TAGS.items()):
+        return FIELD
     if natural or landuse or "leisure" in tags:
         return AREA
     return OTHER

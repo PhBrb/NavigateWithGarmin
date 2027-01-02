@@ -92,12 +92,20 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
         load()
     }
 
+    /** Selects no route, unless another one than [route] was selected meanwhile. */
+    fun finishRoute(route: Route) = worker.execute {
+        if (state.route === route) {
+            routes.select(null)
+            load()
+        }
+    }
+
     fun removeRoute(fileName: String) = worker.execute {
         routes.remove(fileName)
         load()
     }
 
-    private fun displayName(uri: Uri): String? = try {
+    fun displayName(uri: Uri): String? = try {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
     } catch (e: RuntimeException) { // only the name is missing then
@@ -127,7 +135,7 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
         }
         // An older map of the same place must not hide the difficult paths. Where maps overlap at a border, one of
         // them may only have part of the tile.
-        return found.maxWithOrNull(compareBy({ it.first.file.isRated }, { it.second.size }))
+        return found.maxWithOrNull(compareBy({ it.first.file.isRated }, { it.first.file.hasFields }, { it.second.size }))
     }
 
     private fun load() {

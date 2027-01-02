@@ -14,12 +14,28 @@ class NavigateApp extends Application.AppBase {
         Switches.load();
         Recording.load();
         _lastRun = LastRun.begin(state != null && (state[:launchedFromGlance] as Boolean?) == true);
+        var steps = Steps.load();
+        if (steps != null && _lastRun != null) {
+            _lastRun.add(steps);
+        }
+        Steps.event("App opened");
+    }
+
+    function onActive(state as Dictionary?) as Void {
+        Steps.event("App active");
+    }
+
+    function onInactive(state as Dictionary?) as Void {
+        Steps.event("Told to be inactive");
     }
 
     function onStop(state as Dictionary?) as Void {
+        // Only says that the watch told the app to stop, which can be long after it left the screen. The watch may say why.
+        Steps.event("Told to stop" + (state == null || state.size() == 0 ? "" : ((state[:suspend] as Boolean?) == true ? ", suspended " : " ") + state));
         Recording.discard();        // first, so that nothing else can keep it from happening
         var view = _view;
         if (view != null) {
+            view.noteScreen(true);  // it may have changed since the timer looked
             view.noteEnd();
             view.save();
             view.locator.stop();
@@ -35,6 +51,7 @@ class NavigateApp extends Application.AppBase {
         if (Switches.isOn(Switches.RECORDING) && !Recording.start()) {
             Recording.discard();
             Switches.failed = 1 << Switches.RECORDING;
+            Steps.event("Recording failed");
         }
         return [view, new NavigateDelegate(view)];
     }

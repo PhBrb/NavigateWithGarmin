@@ -12,9 +12,9 @@ import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.CompoundButton
 import android.widget.LinearLayout
-import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
@@ -88,7 +88,6 @@ class MainActivity : AppCompatActivity() {
         buttonTextColors = findViewById<Button>(R.id.start_stop).textColors
         buttonColor = TypedValue().also { theme.resolveAttribute(androidx.appcompat.R.attr.colorButtonNormal, it, true) }
             .let { if (it.resourceId != 0) ContextCompat.getColor(this, it.resourceId) else it.data }
-        onClick(R.id.open_on_watch) { WatchService.start(this, openOnWatch = true) }
         onClick(R.id.start_stop) {
             if (app.serviceRunning) WatchService.stop(this) else WatchService.start(this)
         }
@@ -102,13 +101,17 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<TextView>(R.id.version).text = getString(R.string.version, versionOf(packageName))
         onClick(R.id.share_loads) { shareLoads() }
-        onClick(R.id.try_reopen) { WatchService.tryNotification(this) }
+        onClick(R.id.try_closed) { WatchService.tryNotification(this) }
         onClick(R.id.web_test) { WatchService.testWeb(this) }
         onClick(R.id.clear_loads) {
             app.loadLog.clear()
             show()
         }
 
+        findViewById<CompoundButton>(R.id.ignore_compass).apply {
+            isChecked = app.options.ignoreCompass
+            setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(ignoreCompass = checked) }
+        }
         findViewById<CompoundButton>(R.id.compass_north).apply {
             isChecked = app.options.compassNorth
             setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(compassNorth = checked) }
@@ -121,9 +124,9 @@ class MainActivity : AppCompatActivity() {
             isChecked = app.options.turns
             setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(turns = checked) }
         }
-        findViewById<CompoundButton>(R.id.reopen).apply {
-            isChecked = app.options.reopen
-            setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(reopen = checked) }
+        findViewById<CompoundButton>(R.id.notify_closed).apply {
+            isChecked = app.options.notifyClosed
+            setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(notifyClosed = checked) }
         }
         findViewById<CompoundButton>(R.id.stop_after_goodbye).apply {
             isChecked = app.stopAfterGoodbye
@@ -211,10 +214,10 @@ class MainActivity : AppCompatActivity() {
         list.removeAllViews()
         for (entry in state.routes) {
             val row = layoutInflater.inflate(R.layout.row_route, list, false)
-            row.findViewById<RadioButton>(R.id.row_route).apply {
+            row.findViewById<CheckBox>(R.id.row_route).apply {
                 text = getString(R.string.route_info, entry.name, entry.lengthMetres / 1000)
                 tag = entry.fileName
-                // Unlike other radio buttons, the marked one can be tapped to have no route.
+                // At most one is marked. Tapping that one leaves no route.
                 setOnClickListener {
                     markRoute(if (markedRoute == entry.fileName) null else entry.fileName)
                     app.library.selectRoute(markedRoute)
@@ -239,7 +242,7 @@ class MainActivity : AppCompatActivity() {
         markedRoute = fileName
         val list = findViewById<LinearLayout>(R.id.routes)
         for (i in 0 until list.childCount) {
-            list.getChildAt(i).findViewById<RadioButton>(R.id.row_route).apply { isChecked = tag == fileName }
+            list.getChildAt(i).findViewById<CheckBox>(R.id.row_route).apply { isChecked = tag == fileName }
         }
         findViewById<TextView>(R.id.route_status).setText(when {
             list.childCount == 0 -> R.string.route_empty
@@ -258,7 +261,6 @@ class MainActivity : AppCompatActivity() {
             ViewCompat.setBackgroundTintList(this, ColorStateList.valueOf(if (app.serviceRunning) buttonColor else STOPPED_COLOR))
             setTextColor(if (app.serviceRunning) buttonTextColors else ColorStateList.valueOf(Color.WHITE))
         }
-        findViewById<View>(R.id.open_on_watch).isEnabled = app.serviceRunning
 
         findViewById<TextView>(R.id.position_status).text = when {
             app.options.source == PositionSource.WATCH -> getString(R.string.phone_gps_not_used)
@@ -273,7 +275,8 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.map_info, it.fileName.removeSuffix(".nwgmap"), it.size / 1e6, date.format(Date(it.created))) +
                 if (it.file.isRated) "" else getString(R.string.map_unrated)
         } + state.failed.map { getString(R.string.map_failed, it) } +
-            if (state.maps.all { it.file.isRated }) emptyList() else listOf("", getString(R.string.maps_unrated))
+            (if (state.maps.all { it.file.isRated }) emptyList() else listOf("", getString(R.string.maps_unrated))) +
+            if (state.maps.all { it.file.hasFields }) emptyList() else listOf("", getString(R.string.maps_no_fields))
         val folder = when (state.folder) {
             Library.Folder.LOADING -> R.string.maps_loading
             Library.Folder.NONE -> if (lines.isEmpty()) R.string.maps_no_folder else null

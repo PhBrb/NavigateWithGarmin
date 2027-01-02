@@ -6,12 +6,13 @@ import Toybox.Math;
 import Toybox.System;
 import Toybox.Time;
 
-// Announces the turns of the route. The phone finds them once and sends them together with the line of the route,
+// Announces the turns of the route, and asks at the destination whether to remove it. The phone finds them once and sends them together with the line of the route,
 // and the watch keeps both. So it needs only its position to know what comes next, also without the phone and
 // after the app was closed. docs/FORMATS.md describes the bytes.
 class Turns {
     private const KEY = "turns";
     private const PLACE_KEY = "turnsAt";
+    private const ENDED_KEY = "ended";
     private const CHUNK_BYTES = 8000;       // like in SavedState
     private const KEEP_SECONDS = 10800;     // after a longer break the walk starts anew
 
@@ -50,6 +51,17 @@ class Turns {
     private const SEARCH_MS = 15000;        // between searches along the whole route
     private const MIN_MOVE = 3.0;
 
+    private const OTHER_LEG = 10.0;         // how much farther another part of the route may be, see takeOtherLeg
+
+    // The destination, in metres. Being near it is not enough, because a loop starts there, and another route may
+    // pass it early.
+    private const ARRIVED = 20;
+    private const APPROACH = 50.0;          // to walk along the route right before
+    private const COVERED = 300.0;          // to walk along the route at all, or half of a shorter one
+    private const ASK_MS = 600000;          // without an answer, the route stays
+    private const TELL_MS = 5000;
+    private const MAX_TELLS = 10;           // phone apps before 2.34 do not understand it
+
     private var _dataId as Number = 0;      // of the route that all this belongs to
     private var _isComplete as Boolean = false;
     private var _bytes as ByteArray = []b;
@@ -79,6 +91,17 @@ class Turns {
     private var _hasLast as Boolean = false;
     private var _nextSearch as Number = 0;
     private var _checkAt as Number = 0;
+    private var _covered as Float = 0.0;    // walked along the route
+    private var _approach as Float = 0.0;   // the same since the place jumped
+
+    private var _askEnd as Number?;         // while the watch asks
+
+    // The route that the person has removed, see routeId, or null. It stays hidden until the phone has other data.
+    private var _ended as Number?;
+    private var _endedData as Number = 0;   // dataId
+    private var _isTold as Boolean = false; // whether the phone knows
+    private var _tells as Number = 0;
+    private var _nextTell as Number = 0;
     private var _next as Number = 0;        // hint
     private var _alerted as Number = -1;
     private var _circled as Number = -1;    // the hint that the ends belong to
@@ -88,6 +111,8 @@ class Turns {
         _nextSearch = System.getTimer();
         _checkAt = _nextSearch;
         _notBefore = _nextSearch;
+        _nextTell = _nextSearch;
+        restoreEnd();
     }
 
     // ------------------------------------------------------------ from the phone
@@ -98,11 +123,19 @@ class Turns {
             clear();
             restore(dataId);                // the app may have been closed without saving the map
             _dataId = dataId;
+            onData(dataId);
         }
         if (_isComplete || _tries >= MAX_TRIES || System.getTimer() - _notBefore < 0) {
             return null;
         }
         return _bytes.size();
+    }
+
+    // Call as soon as the phone has other data.
+    function onData(dataId as Number) as Void {
+        if (_isTold && dataId != _endedData) {
+            _ended = null;                  // also when the same route is selected again
+        }
     }
 
     // Call when the question was sent.
@@ -154,6 +187,9 @@ class Turns {
         _next = 0;
         _alerted = -1;
         _circled = -1;
+        _covered = 0.0;
+        _approach = 0.0;
+        _askEnd = null;
         _nextSearch = System.getTimer();
         _checkAt = _nextSearch;
     }
@@ -161,7 +197,8 @@ class Turns {
     private function read() as Void {
         var bytes = _bytes;
         if (bytes.size() < HEADER || bytes[0] != VERSION) {
-            return;                         // there are no turns, or another phone app describes them in another way
+            _ended = null;
+            return;                         // there is no route, or another phone app describes it in another way
         }
         var count = short(bytes, 1) & 0xFFFF;
         var x = (short(bytes, 3) << 16) | (short(bytes, 5) & 0xFFFF);
@@ -178,6 +215,12 @@ class Turns {
             xs.add(x);
             ys.add(y);
             alongs.add(along);
+        }
+        if (_ended != null) {
+            if ((_ended as Number) == idOf(xs, ys, alongs)) {
+                return;
+            }
+            _ended = null;                  // the phone has another route by now
         }
         _data = bytes.slice(end, null);
         for (var i = 0; i + HINT <= _data.size();) {
@@ -244,11 +287,12 @@ class Turns {
             _dataId = dataId;
             _isComplete = true;
             var place = Application.Storage.getValue(PLACE_KEY);
-            if (place instanceof Array && place.size() == 4 && dataId.equals(place[0])
+            if (place instanceof Array && place.size() == 5 && dataId.equals(place[0])
                     && Time.now().value() - (place[1] as Number) < KEEP_SECONDS) {
                 _place = (place[2] as Number).toFloat();
                 _peak = _place as Float;
                 _alerted = place[3] as Number;
+                _covered = (place[4] as Number).toFloat();
             }
         } catch (e) {
             System.println("Turns not restored: " + e.getErrorMessage());
@@ -264,10 +308,140 @@ class Turns {
             return;
         }
         try {
-            Application.Storage.setValue(PLACE_KEY, [_dataId, Time.now().value(), place.toNumber(), _alerted]
+            Application.Storage.setValue(PLACE_KEY, [_dataId, Time.now().value(), place.toNumber(), _alerted, _covered.toNumber()]
                 as Array<Application.Storage.ValueType>);
         } catch (e) {
             System.println("Place not saved: " + e.getErrorMessage());
+        }
+    }
+
+    // ------------------------------------------------------------ the destination
+
+    // The same number as in TurnGuide.kt. It stays the same when the maps or the styles change.
+    private function routeId() as Number {
+        return idOf(_x, _y, _along);
+    }
+
+    private function idOf(x as Array<Number>, y as Array<Number>, along as Array<Number>) as Number {
+        var middle = x.size() / 2;
+        return (x[middle] ^ y[middle]) ^ along[along.size() - 1];
+    }
+
+    // Counts what was walked along the route, and returns true at the destination. before is the place before moved.
+    private function hasArrived(before as Float?, moved as Float) as Boolean {
+        var place = _place as Float;
+        if (before != null) {
+            var step = place - before;
+            if (step.abs() > 1.5 * moved + 50) {
+                _approach = 0.0;            // jumped, for example to the other end of a loop
+                _isBackwards = false;
+                _peak = place;
+            } else {
+                // Steps back count too, or an inexact position would walk far while one stands.
+                _covered = _covered + step < 0 ? 0.0 : _covered + step;
+                _approach = _approach + step < 0 ? 0.0 : _approach + step;
+            }
+        }
+        var last = _x.size() - 1;
+        var total = _along[last] / 10.0;
+        if (_away > OFF_ROUTE || total - place > ARRIVED) {
+            return false;
+        }
+        var needed = total / 2 < COVERED ? total / 2 : COVERED;
+        return _covered >= needed && _approach >= (needed < APPROACH ? needed : APPROACH);
+    }
+
+    private function ask() as Void {
+        System.println("Destination reached");
+        Steps.event("Destination reached");
+        _askEnd = System.getTimer() + ASK_MS;
+        // So it does not ask again before somebody has walked the route again.
+        _covered = 0.0;
+        _approach = 0.0;
+        savePlace();
+        Attention.vibrate([new Attention.VibeProfile(100, 400), new Attention.VibeProfile(0, 200),
+            new Attention.VibeProfile(100, 400), new Attention.VibeProfile(0, 200),
+            new Attention.VibeProfile(100, 400)] as Array<Attention.VibeProfile>);
+    }
+
+    // While this is true, the watch asks whether to remove the route.
+    function isAsking() as Boolean {
+        var end = _askEnd;
+        return end != null && System.getTimer() - end < 0;
+    }
+
+    // Call with the answer.
+    function choose(isYes as Boolean) as Void {
+        _askEnd = null;
+        if (isYes && _x.size() > 0) {
+            remove();
+        }
+    }
+
+    private function remove() as Void {
+        _ended = routeId();
+        _endedData = _dataId;
+        _isTold = false;
+        _tells = 0;
+        _nextTell = System.getTimer();
+        clear();
+        _isComplete = true;
+        storeEnd();
+    }
+
+    // The phone may be away or the app may be closed before it knows, so this has to be kept.
+    private function storeEnd() as Void {
+        if (!Switches.isOn(Switches.SAVING)) {
+            return;
+        }
+        try {
+            Application.Storage.deleteValue(PLACE_KEY);         // the next walk on this route begins at its start
+            Application.Storage.setValue(ENDED_KEY, [_ended, _endedData, _isTold ? 1 : 0, Time.now().value()]
+                as Array<Application.Storage.ValueType>);
+        } catch (e) {
+            System.println("End not saved: " + e.getErrorMessage());
+        }
+    }
+
+    private function restoreEnd() as Void {
+        if (!Switches.isOn(Switches.SAVING)) {
+            return;
+        }
+        try {
+            var fields = Application.Storage.getValue(ENDED_KEY);
+            // Later, somebody may want to walk the same route again.
+            if (fields instanceof Array && fields.size() == 4 && fields[0] != null
+                    && Time.now().value() - (fields[3] as Number) < KEEP_SECONDS) {
+                _ended = fields[0] as Number;
+                _endedData = fields[1] as Number;
+                _isTold = (fields[2] as Number) == 1;
+            }
+        } catch (e) {
+            System.println("End not restored: " + e.getErrorMessage());
+        }
+    }
+
+    // While this is true, the map must not show the route.
+    function isEnded() as Boolean {
+        return _ended != null;
+    }
+
+    // Which route the phone has to deselect, or null.
+    function endToTell() as Number? {
+        return _isTold || _tells >= MAX_TELLS || System.getTimer() - _nextTell < 0 ? null : _ended;
+    }
+
+    // Call when that was sent.
+    function onTelling() as Void {
+        _tells++;
+        _nextTell = System.getTimer() + TELL_MS;
+    }
+
+    // Call when the phone has confirmed it.
+    function onTold() as Void {
+        if (_ended != null && !_isTold) {
+            _isTold = true;
+            storeEnd();
         }
     }
 
@@ -276,7 +450,7 @@ class Turns {
     // Call every second. The position is in tiles, which are tileWidth metres wide.
     function follow(x as Double, y as Double, tileWidth as Float, isGood as Boolean, isScreenOff as Boolean) as Void {
         var now = System.getTimer();
-        if (_from.size() == 0 || (isScreenOff && now - _checkAt < 0)) {
+        if (_x.size() < 2 || (isScreenOff && now - _checkAt < 0)) {
             return;
         }
         var east = ((x - _lastX) * tileWidth).toFloat();
@@ -290,18 +464,26 @@ class Turns {
         _hasLast = true;
         var expected = ((_place == null ? 0.0 : _place as Float) + moved).toFloat();
         var isSearch = false;
+        var before = _place;
         if (_place != null) {
-            locate(x, y, tileWidth, expected, false);
+            locate(x, y, tileWidth, expected, false, false);
         }
         if ((_place == null || _away > OFF_ROUTE) && now - _nextSearch >= 0) {
             _nextSearch = now + SEARCH_MS;
             isSearch = true;
-            locate(x, y, tileWidth, expected, true);
+            locate(x, y, tileWidth, expected, true, false);
         }
         if (_place == null) {
             return;
         }
+        if (hasArrived(before, moved)) {
+            ask();
+        }
         watchDirection(_place as Float, isSearch);
+        if (_isBackwards && _away <= OFF_ROUTE && now - _nextSearch >= 0) {
+            _nextSearch = now + SEARCH_MS;
+            takeOtherLeg(x, y, tileWidth);
+        }
         findNext(_place as Float);
         var left = distance();
         if (left == null) {
@@ -319,8 +501,10 @@ class Turns {
     }
 
     // Finds the place on the route that is closest, near the last place or along all of it. The last place counts too,
-    // because the route may pass here twice. Without a close one, the place stays as it was.
-    private function locate(x as Double, y as Double, tileWidth as Float, expected as Float, isSearch as Boolean) as Void {
+    // because the route may pass here twice. Without a close one, the place stays as it was. With isOther, only parts
+    // count that run against the one of the last place and are hardly farther away.
+    private function locate(x as Double, y as Double, tileWidth as Float, expected as Float, isSearch as Boolean,
+            isOther as Boolean) as Void {
         var hereX = (x * STEPS).toNumber();
         var hereY = (y * STEPS).toNumber();
         var scaleX = tileWidth / STEPS.toFloat();
@@ -340,6 +524,10 @@ class Turns {
             }
         }
         var least = FAR;
+        var farthest = isOther ? _away + OTHER_LEG : 2 * FAR;
+        var againstX = (_x[_segment + 1] - _x[_segment]) * scaleX;
+        var againstY = (_y[_segment + 1] - _y[_segment]) * scaleY;
+        var against = Math.sqrt(againstX * againstX + againstY * againstY);
         _away = 2 * FAR;
         for (var i = first; i < last; i++) {
             var length = _along[i + 1] - _along[i];
@@ -356,6 +544,9 @@ class Turns {
             var dx = (_x[i + 1] - _x[i]) * scaleX;
             var dy = (_y[i + 1] - _y[i]) * scaleY;
             var square = dx * dx + dy * dy;
+            if (isOther && dx * againstX + dy * againstY > -0.7 * against * Math.sqrt(square)) {
+                continue;
+            }
             var t = square == 0 ? 0.0 : -(ax * dx + ay * dy) / square;
             t = t < 0 ? 0.0 : t > 1 ? 1.0 : t;
             ax += t * dx;
@@ -364,7 +555,7 @@ class Turns {
             var jump = (place - expected).abs() * JUMP_COST;
             var away = Math.sqrt(ax * ax + ay * ay).toFloat();
             var cost = away + (jump > MAX_JUMP_COST ? MAX_JUMP_COST : jump);
-            if (cost < least) {
+            if (cost < least && away <= farthest) {
                 least = cost;
                 _away = away;
                 _place = place;
@@ -395,6 +586,22 @@ class Turns {
                 _alerted = -1;
             }
         }
+    }
+
+    // Somebody who walks against the route may be on another part of it, where it comes back the same way. The first
+    // position does not tell which of the two it is, and one may also turn back early.
+    private function takeOtherLeg(x as Double, y as Double, tileWidth as Float) as Void {
+        var away = _away;
+        var place = _place as Float;
+        locate(x, y, tileWidth, place, true, true);
+        if (_away > FAR) {
+            _away = away;                   // there is none
+            return;
+        }
+        System.println("Other leg, from " + place.toNumber() + " to " + (_place as Float).toNumber());
+        _isBackwards = false;
+        _peak = _place as Float;
+        _approach = 0.0;
     }
 
     private function findNext(place as Float) as Void {
@@ -429,6 +636,10 @@ class Turns {
 
     // While this is true, the position matters also with the screen off.
     function isNear() as Boolean {
+        var place = _place;
+        if (place != null && _x.size() > 0 && _away <= OFF_ROUTE && _along[_along.size() - 1] / 10.0 - place < SHOW) {
+            return true;                    // the destination
+        }
         var left = distance();
         return left != null && left < SHOW;
     }

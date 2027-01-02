@@ -25,6 +25,7 @@ Lakes, forests, buildings and squares (8, 11, 14, 23) are solid areas: the point
 60 because the watch fills polygons of up to 64. Bigger areas are cut into several pieces. A hole is part
 of the outline, which goes to the hole and back on the same line. All other shapes with more than one
 point are lines. An area whose outline is not complete in the extract is stored as a line of class 7, 12 or 15.
+Class 28 is open green land such as fields, meadows, scrub and parks. All other areas are only outlines, class 12.
 
 Buildings are finer, with 8 steps (about 0.3 m) for each step of the grid. The first two points of the shape hold
 the first corner as x and y of two bytes each, counted 0..2040. Every further point is the step from the
@@ -47,7 +48,7 @@ importance, so a tile that is too big can simply be cut off after a whole shape.
 | 17 | minor road, 8 m | 18 | minor road, 13 m | 19 | major road, 14 m |
 | 20 | major road, 21 m | 21 | fence, hedge, wall * | 22 | driveway, parking aisle * |
 | 23 | square (solid) | 24 | path rated T3 | 25 | path rated T4 |
-| 26 | path rated T5 or T6 | 27 | via ferrata | | |
+| 26 | path rated T5 or T6 | 27 | via ferrata | 28 | field, meadow (solid) |
 
 Roads are lines in the middle of a band. The class says how wide the band is, including the pavements, cycle
 paths and opposite lanes beside it, which are left out of the map. Marked trails are kept.
@@ -64,7 +65,7 @@ All numbers are big-endian.
 
 | Size | Meaning |
 |---|---|
-| 8 | `NWGMAP6\n`. Version 5 is the same without the classes 24 to 27, version 4 also without 17 to 23 |
+| 8 | `NWGMAP7\n`. Version 6 is the same without class 28, version 5 also without 24 to 27, version 4 also without 17 to 23 |
 | 4 + n | length and JSON header: name, bbox, tiles, osm_timestamp, created, eps_m, attribution |
 | 4 | number of blocks |
 | 20 per block | block x (2), block y (2), file offset (8), compressed size (4), raw size (4) |
@@ -102,12 +103,14 @@ A position is `[latitude, longitude, accuracy, speed, course, age]`: 1e-7 degree
 A single number after the pairs is the code of the last web request that failed, for the log of the phone app.
 
 The first web request after the app was opened also has `e=how,ran,ago,flags,swipes`, which tells how the app ended
-before. how: 0 crashed, 1 back button, 2 closed by the watch. ran and ago are seconds, after a crash both are from the
+before. how: 0 no end noted, 1 back button, 2 told to stop by the watch. ran and ago are seconds, with 0 both are from the
 last full minute. flags: 1 screen off, 2 compass on, 4 opened from a glance, and from 8 on a bit for each part
 that was switched off for a test, in the order of `Switches.mc`. Bits 24 to 26 are
 1 plus the type of the recorded activity in the order of `Recording.mc`, or 0 without one. swipes counts swipes to the right.
-With it comes `d=pulse,screen,quality,battery,memory`: seconds since the last pulse (-1 for none) and since the screen
-went on or off, GPS quality 0 to 4, percent, and kB. Without a wrist there is no pulse.
+With it comes `d=pulse,screen,quality,battery,memory,hidden,version`: seconds since the last pulse (-1 for none) and since the screen
+went on or off, GPS quality 0 to 4, percent, kB, seconds the app was in the background, or 0, and the version
+of the watch app, such as 236 for 2.36. Older watch apps leave out the last one or two. Without a wrist there is no pulse.
+If the person did not close the app, `s=step|step|...` may follow with readable texts about its last steps, the newest first.
 
 When the person closes the app with the back button, it says goodbye: a web request with `b=1`, or the message `["b"]`.
 Without it the phone app offers on the watch to open the app again, if the watch has gone quiet.
@@ -119,7 +122,8 @@ with texts that the watch shows below its battery, up to five lines. speed is th
 
 After the tiles on the screen, the watch asks for the turns of the route, once for every dataId: `q=4,dataId,6,px,py,offset`.
 The answer is `["n",dataId,total,offset,bytes]` with a part of the bytes in Base64, from offset on. The watch asks for the
-next part until it has total bytes. total is -1 while the phone is still looking for the turns, and 0 if there are none.
+next part until it has total bytes. total is -1 while the phone is still looking for the turns, and 0 without a route. If there
+are no turns or they are switched off, only the points come.
 
 | Bytes | Meaning |
 |---|---|
@@ -146,6 +150,14 @@ The watch stores the bytes. It finds its place on the line by itself, so it anno
 after it was closed. The phone finds the turns in `Turns.kt`: it follows the route on the paths of the map, connected as for
 the way back, and takes the places where another path leaves them. A turn of less than 35 degrees only counts if
 another path goes in nearly the same direction. A turn that the line of the route itself does not make is left out.
+
+### The destination
+
+The watch notices the destination with the same line: 20 m or less are left, and it has walked 300 m along the route, or half
+of a shorter one, the last 50 m of them without a jump to another part.
+It asks whether to remove the route, and after a yes it hides the route and tells the phone with `q=4,dataId,5,px,py,id`, also hours later if the phone was away. id is the
+x of the point number n / 2, counted from 0, its y, and the distance at the last point in decimetres, combined with xor. If this
+is still the selected route, the phone selects none. The answer is `["e",dataId]`. Until then the watch asks again.
 
 ### The way back to the route
 
@@ -200,22 +212,26 @@ Then one entry for each class, below 128:
 | Bytes | Meaning |
 |---|---|
 | 1 | class |
-| 1 | layer; layers are drawn one after the other, symbols and texts always on top |
-| 1 | 0 line, 1 area, 2 symbol, 3 text; plus 4 for areas with the finer corners of buildings, plus 8 for lines whose width is on the ground |
+| 1 | layer; layers are drawn one after the other, texts and upright symbols always on top |
+| 1 | 0 line, 1 area, 2 symbol, 3 text; plus 4 for areas with the finer corners of buildings, plus 8 for lines whose width is on the ground, plus 16 for symbols that stay upright when the map turns |
 | 1 | highest level that still shows it, 255 for all |
 | 3 | colour |
 | 1 | line width in pixels, or in units of 0.1 m |
 | 1 | number of parts of the symbol |
 
 After the styles, one byte says where the position comes from: 0 GPS of the watch, 1 of the phone, 2 both.
+The watch keeps its GPS off until this has been confirmed by an answer after its start, and with 1 for as long as answers
+come. After a minute without one it uses its own GPS. A phone that cannot find positions at all therefore says 0.
+Then one byte has flags: 1 if the map must not turn by the compass of the watch. Older phone apps do not send it.
 
-Class 120 is not a class of shapes. If it has a symbol, the watch shows that at the edge of the screen, where its
-compass sees north.
+Class 120 is not a class of shapes. If it is there, the watch shows a red diamond at the edge of the screen,
+where its compass sees north. Its symbol is only for older watch apps, which draw that instead.
 
 A part of a symbol has a shape (1: 0 polygon, 1 line, 2 disc, 3 circle), colour (3), line width (1), number of
 points (1) and the points as signed x and y in pixels. A disc or circle has its centre and then a point whose x is
 the radius.
 
-A class may have one style in every layer. Shapes without a style are not drawn. A text is a shape whose first
+A class may have one style in every layer. Shapes without a style are not drawn. What is switched off
+in the legend of the phone app has none, and is left out of the tiles too. A text is a shape whose first
 point is its place and whose other bytes are UTF-8, filled up with a zero to an even number. The phone uses
 class 100 for it, but no map has texts yet.
