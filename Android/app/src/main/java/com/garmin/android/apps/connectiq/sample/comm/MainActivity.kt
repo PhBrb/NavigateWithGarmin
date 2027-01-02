@@ -88,7 +88,6 @@ class MainActivity : AppCompatActivity() {
         buttonTextColors = findViewById<Button>(R.id.start_stop).textColors
         buttonColor = TypedValue().also { theme.resolveAttribute(androidx.appcompat.R.attr.colorButtonNormal, it, true) }
             .let { if (it.resourceId != 0) ContextCompat.getColor(this, it.resourceId) else it.data }
-        onClick(R.id.open_on_watch) { WatchService.start(this, openOnWatch = true) }
         onClick(R.id.start_stop) {
             if (app.serviceRunning) WatchService.stop(this) else WatchService.start(this)
         }
@@ -102,7 +101,7 @@ class MainActivity : AppCompatActivity() {
 
         findViewById<TextView>(R.id.version).text = getString(R.string.version, versionOf(packageName))
         onClick(R.id.share_loads) { shareLoads() }
-        onClick(R.id.try_reopen) { WatchService.tryNotification(this) }
+        onClick(R.id.try_closed) { WatchService.tryNotification(this) }
         onClick(R.id.web_test) { WatchService.testWeb(this) }
         onClick(R.id.clear_loads) {
             app.loadLog.clear()
@@ -125,9 +124,9 @@ class MainActivity : AppCompatActivity() {
             isChecked = app.options.turns
             setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(turns = checked) }
         }
-        findViewById<CompoundButton>(R.id.reopen).apply {
-            isChecked = app.options.reopen
-            setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(reopen = checked) }
+        findViewById<CompoundButton>(R.id.notify_closed).apply {
+            isChecked = app.options.notifyClosed
+            setOnCheckedChangeListener { _, checked -> app.options = app.options.copy(notifyClosed = checked) }
         }
         findViewById<CompoundButton>(R.id.stop_after_goodbye).apply {
             isChecked = app.stopAfterGoodbye
@@ -262,7 +261,6 @@ class MainActivity : AppCompatActivity() {
             ViewCompat.setBackgroundTintList(this, ColorStateList.valueOf(if (app.serviceRunning) buttonColor else STOPPED_COLOR))
             setTextColor(if (app.serviceRunning) buttonTextColors else ColorStateList.valueOf(Color.WHITE))
         }
-        findViewById<View>(R.id.open_on_watch).isEnabled = app.serviceRunning
 
         findViewById<TextView>(R.id.position_status).text = when {
             app.options.source == PositionSource.WATCH -> getString(R.string.phone_gps_not_used)

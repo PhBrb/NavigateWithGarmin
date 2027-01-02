@@ -82,7 +82,7 @@ class NavigateApp : Application() {
         set(value) {
             field = value
             settings.edit().putString(SOURCE, value.source.name).putBoolean(COMPASS_NORTH, value.compassNorth)
-                .putBoolean(ROADS_FIRST, value.roadsFirst).putBoolean(REOPEN, value.reopen)
+                .putBoolean(ROADS_FIRST, value.roadsFirst).putBoolean(NOTIFY_CLOSED, value.notifyClosed)
                 .putBoolean(TURNS, value.turns).putBoolean(IGNORE_COMPASS, value.ignoreCompass).apply()
             notifyChanged()
         }
@@ -131,7 +131,7 @@ class NavigateApp : Application() {
         super.onCreate()
         val source = PositionSource.values().firstOrNull { it.name == settings.getString(SOURCE, null) }
         options = WatchOptions(source ?: PositionSource.WATCH, settings.getBoolean(COMPASS_NORTH, false),
-            settings.getBoolean(ROADS_FIRST, true), settings.getBoolean(REOPEN, true),
+            settings.getBoolean(ROADS_FIRST, true), settings.getBoolean(NOTIFY_CLOSED, true),
             settings.getBoolean(TURNS, true), settings.getBoolean(IGNORE_COMPASS, false), Legend.hidden(this))
         watchStatus = getString(R.string.watch_stopped)
         library = Library(this) {
@@ -156,7 +156,7 @@ class NavigateApp : Application() {
         const val RUNS = "runs"
         const val COMPASS_NORTH = "compass_north"
         const val ROADS_FIRST = "roads_first"
-        const val REOPEN = "reopen"
+        const val NOTIFY_CLOSED = "reopen" // its name in older versions
         const val TURNS = "turns"
         const val IGNORE_COMPASS = "ignore_compass"
         const val STOP_AFTER_GOODBYE = "stop_after_goodbye"

@@ -185,6 +185,9 @@ class PhoneLink {
         var missing = [] as Array<Number>;
         loadingVisible = false;
         if (located && _dataId != 0) {
+            if (reachX > 0) {
+                _cache.shape = reachY / reachX;
+            }
             missing = findMissing(reachX, reachY, level);
         }
         loading = missing.size() > 0;
@@ -290,24 +293,39 @@ class PhoneLink {
         }
     }
 
-    // The nearest missing tiles as x, y, x, y, ...
+    // The nearest missing tiles as x, y, x, y, ... Those in the corners of the square around the position are left
+    // out, because the screen is round.
     private function findMissing(reachX as Double, reachY as Double, level as Number) as Array<Number> {
         var found = [] as Array<Number>;
         var distances = [] as Array<Double>;
         var lastX = Math.floor(_x + reachX).toNumber();
         var lastY = Math.floor(_y + reachY).toNumber();
+        var limit = null as Double?;
+        var knowsLimit = false;
         for (var ty = Math.floor(_y - reachY).toNumber(); ty <= lastY; ty++) {
             for (var tx = Math.floor(_x - reachX).toNumber(); tx <= lastX; tx++) {
                 if (_cache.covers(tx, ty, level)) {
+                    continue;
+                }
+                if (reachX > 0) {
+                    var outX = outside(tx, _x) / reachX;
+                    var outY = outside(ty, _y) / reachY;
+                    if (outX * outX + outY * outY >= 1) {
+                        continue;
+                    }
+                }
+                if (!knowsLimit) {
+                    limit = _cache.limit(_x, _y);
+                    knowsLimit = true;
+                }
+                var d = _cache.distance(tx, ty, _x, _y);
+                if (limit != null && d >= limit && _cache.get(tx, ty) == null) {
                     continue;
                 }
                 if (tx + 1 > _x - reachX * _visible && tx < _x + reachX * _visible
                         && ty + 1 > _y - reachY * _visible && ty < _y + reachY * _visible) {
                     loadingVisible = true;
                 }
-                var dx = tx + 0.5 - _x;
-                var dy = ty + 0.5 - _y;
-                var d = dx * dx + dy * dy;
                 var i = distances.size();
                 if (i == _tilesPerRequest) {
                     if (d >= distances[i - 1]) {
@@ -330,6 +348,11 @@ class PhoneLink {
             }
         }
         return found;
+    }
+
+    // How far a place is from the nearer edge of a tile, along one direction.
+    private function outside(tile as Number, place as Double) as Double {
+        return place < tile ? tile - place : (place > tile + 1 ? place - tile - 1 : 0.0d);
     }
 
     // The view notices new styles and draws the map again.

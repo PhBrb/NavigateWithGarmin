@@ -259,8 +259,8 @@ class MapAndRouteTest {
     @Test
     fun `there are styles for all options`() {
         val both = listOf(false, true)
-        for (source in PositionSource.values()) for (north in both) for (roads in both) for (reopen in both) {
-            val options = WatchOptions(source, north, roads, reopen)
+        for (source in PositionSource.values()) for (north in both) for (roads in both) for (notify in both) {
+            val options = WatchOptions(source, north, roads, notify)
             Protocol.dataId(1, options)
             for (inMetres in both) assertTrue(WatchStyles.bytes(inMetres, options).isNotEmpty())
         }

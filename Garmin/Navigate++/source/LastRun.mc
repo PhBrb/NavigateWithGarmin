@@ -8,7 +8,7 @@ import Toybox.Time;
 // start tells it to the phone.
 module LastRun {
     const KEY = "run";
-    const VERSION = 237;                    // of the phone app that this belongs to, 236 is 2.36
+    const VERSION = 239;                    // of the phone app that this belongs to, 236 is 2.36
     const ENDS = ["no end noted", "back button", "told to stop", "map hidden"] as Array<String>;
     const NOTE_MS = 60000;
     const HISTORY_KEY = "runs";
