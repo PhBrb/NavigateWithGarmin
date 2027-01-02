@@ -19,7 +19,7 @@ The screenshots come from simulators and show an invented route near Innsbruck. 
 1. **Get a map in the phone app.** "Get a map" asks for a place or takes the route, downloads the data and makes the
    map on the phone. After that no connection is needed. Use Wi-Fi: cities have 20 to 250 MB, regions up to several
    hundred. The download is kept for 30 days for further maps of the same region, unless you
-   switch that off.
+   switch that off. "On this phone" lists the downloads that cover the chosen area, and .osm.pbf files you have added.
 2. **Add your GPX files.** The app keeps them all, and the selected one is shown. Tap it again to have only the map.
 3. **Open Navigate++ on the watch.** The phone can stay in your pocket.
 

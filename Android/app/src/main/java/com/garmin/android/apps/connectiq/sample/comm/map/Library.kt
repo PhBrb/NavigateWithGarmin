@@ -105,7 +105,7 @@ class Library(private val context: Context, private val onChange: () -> Unit) {
         load()
     }
 
-    private fun displayName(uri: Uri): String? = try {
+    fun displayName(uri: Uri): String? = try {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
     } catch (e: RuntimeException) { // only the name is missing then

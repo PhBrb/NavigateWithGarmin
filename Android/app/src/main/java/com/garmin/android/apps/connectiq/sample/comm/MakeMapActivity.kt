@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.graphics.Typeface
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
@@ -11,6 +12,8 @@ import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.util.Log
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -32,7 +35,10 @@ import com.garmin.android.apps.connectiq.sample.comm.make.Extract
 import com.garmin.android.apps.connectiq.sample.comm.make.MakeMapService
 import com.garmin.android.apps.connectiq.sample.comm.make.MapJob
 import com.garmin.android.apps.connectiq.sample.comm.make.MapMaker
+import com.garmin.android.apps.connectiq.sample.comm.make.OsmFile
 import java.io.IOException
+import java.text.DateFormat
+import java.util.Date
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
@@ -40,7 +46,9 @@ import kotlin.math.roundToInt
 class MakeMapActivity : AppCompatActivity() {
     /** A place the map is made around, or a whole route. */
     private class Place(val name: String, val area: (Double) -> MapMaker.Area, val hasSize: Boolean)
-    private class Offer(val label: String, val source: Uri, val complete: Boolean)
+    private class Offer(val name: String, val label: String, val source: Uri, val coverage: Double?, val isHere: Boolean) {
+        val complete get() = coverage == null || coverage > 0.999
+    }
 
     private val app get() = application as NavigateApp
     private val refresh: () -> Unit = { show() }
@@ -51,11 +59,18 @@ class MakeMapActivity : AppCompatActivity() {
     private var offers = emptyList<Offer>()
     private var search = 0
 
+    /** What the user has chosen, as long as it is offered. */
+    private var picked: Uri? = null
+
+    /** The name that the app has put into the field. The user may have changed it. */
+    private var suggestedName = ""
+    private var wasRunning = false
+
     private val askForLocation = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (PhonePosition.isAllowed(this)) usePosition() else say(getString(R.string.make_no_permission))
     }
     private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let(::start)
+        uri?.let(::addFile)
     }
     private val listener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
@@ -104,12 +119,12 @@ class MakeMapActivity : AppCompatActivity() {
             }
         }
         onClick(R.id.make_start) {
-            val chosen = findViewById<RadioGroup>(R.id.make_offers).checkedRadioButtonId
-            offers.getOrNull(chosen - FIRST_OFFER)?.let { start(it.source) }
+            chosenOffer()?.let { start(it.source) }
         }
         onClick(R.id.make_cancel) { MakeMapService.cancel(this) }
         onClick(R.id.make_clear) {
             app.downloads.clear()
+            showArea()
             show()
         }
     }
@@ -157,14 +172,19 @@ class MakeMapActivity : AppCompatActivity() {
     private fun use(location: Location) = usePoint(getString(R.string.make_name_here), location.latitude, location.longitude)
 
     private fun usePoint(name: String, lat: Double, lon: Double) {
-        place = Place(name, { Areas.around(lat, lon, it) }, true)
-        showArea()
+        choose(Place(name, { Areas.around(lat, lon, it) }, true))
     }
 
     private fun useRoute() {
         val route = app.library.state.route ?: return
         val points = route.lines.flatten().map { it.lat to it.lon }
-        place = Place(route.name ?: getString(R.string.route_unnamed), { Areas.around(points, ROUTE_MARGIN_KM) }, false)
+        choose(Place(route.name ?: getString(R.string.route_unnamed), { Areas.around(points, ROUTE_MARGIN_KM) }, false))
+    }
+
+    private fun choose(new: Place) {
+        place = new
+        picked = null
+        suggestName(new.name, always = true) // until there is something to get it from
         showArea()
     }
 
@@ -216,43 +236,107 @@ class MakeMapActivity : AppCompatActivity() {
         val size = SIZES[findViewById<RadioGroup>(R.id.make_size).checkedRadioButtonId] ?: 20.0
         val area = place.area(size)
         this.area = area
-        findViewById<EditText>(R.id.make_name).setText(Areas.fileName(place.name))
         findViewById<TextView>(R.id.make_area).text = getString(
             R.string.make_area, place.name, Areas.widthKm(area).roundToInt(), Areas.heightKm(area).roundToInt()
         )
         offers = emptyList()
         showOffers(getString(R.string.make_looking))
         val number = ++search
-        inBackground({ findOffers(area) }) { found ->
+        // What is on the phone needs no connection, so it comes first.
+        inBackground({ findFiles(area) }) { here ->
             if (number != search) return@inBackground
-            offers = found.orEmpty()
-            showOffers(if (offers.isEmpty()) getString(R.string.make_no_offers) else null)
+            offers = here.orEmpty()
+            showOffers(getString(R.string.make_looking))
+            inBackground({ findDownloads(area) }) { found ->
+                if (number != search) return@inBackground
+                offers = offers + found.orEmpty()
+                showOffers(if (found.isNullOrEmpty() && offers.none { it.complete }) getString(R.string.make_no_offers) else null)
+            }
         }
     }
 
-    private fun findOffers(area: MapMaker.Area): List<Offer> {
-        val downloads = app.downloads
-        val lists = listOf<() -> List<Extract>>(
-            { Extract.parseBbbike(downloads.text(Extract.BBBIKE_LIST)) },
-            { Extract.parseGeofabrik(downloads.text(Extract.GEOFABRIK_LIST)) }
-        )
-        val extracts = lists.flatMap { list ->
+    /** The .osm.pbf files on this phone that have at least a part of the area: downloads, and files the user has chosen. */
+    private fun findFiles(area: MapMaker.Area): List<Offer> {
+        val known = LISTS.flatMap { (url, parse) ->
             try {
-                list()
+                app.downloads.savedText(url)?.let(parse).orEmpty()
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+        val files = OsmFile.downloaded(app.downloads, known).map { it to Uri.parse(it.extract.url) } +
+            app.osmFiles.mapNotNull { address ->
+                val uri = Uri.parse(address)
+                try {
+                    openFile(uri, known) to uri
+                } catch (e: Exception) { // deleted, or not allowed any more
+                    null
+                }
+            }
+        return files.mapNotNull { (file, uri) ->
+            val coverage = file.coverage(area)
+            if (coverage == 0.0) return@mapNotNull null
+            val date = file.date?.let { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it * 1000)) }
+            val label = getString(R.string.make_file_offer, file.extract.name, file.size / 1e6) +
+                (if (date == null) "" else getString(R.string.make_file_date, date)) + partOf(coverage)
+            Offer(file.extract.name, label, uri, coverage, true)
+        }.sortedWith(compareBy({ !it.complete }, { -(it.coverage ?: 0.0) }))
+    }
+
+    private fun openFile(uri: Uri, known: List<Extract>): OsmFile {
+        val descriptor = contentResolver.openFileDescriptor(uri, "r") ?: throw IOException("Cannot open file")
+        return ParcelFileDescriptor.AutoCloseInputStream(descriptor).use {
+            val name = app.library.displayName(uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: getString(R.string.map_title)
+            OsmFile.read(it.channel, name, uri.toString(), known)
+        }
+    }
+
+    private fun partOf(coverage: Double?) =
+        if (coverage == null || coverage > 0.999) "" else getString(R.string.make_offer_part, maxOf(1, (coverage * 100).toInt()))
+
+    /** Remembers a file of the user and selects it. */
+    private fun addFile(uri: Uri) {
+        val area = area ?: return
+        inBackground({
+            try {
+                val coverage = openFile(uri, emptyList()).coverage(area)
+                if (coverage == 0.0) getString(R.string.make_file_elsewhere) else ""
+            } catch (e: Exception) {
+                getString(R.string.make_file_unusable)
+            }
+        }) { problem ->
+            if (problem != "") {
+                say(problem ?: getString(R.string.make_file_unusable))
+                return@inBackground
+            }
+            try {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (e: SecurityException) { // it can only be used until the app is closed
+                Log.w(TAG, "Cannot keep the access to a file", e)
+            }
+            app.osmFiles = app.osmFiles + uri.toString()
+            picked = uri
+            showArea()
+        }
+    }
+
+    private fun findDownloads(area: MapMaker.Area): List<Offer> {
+        val downloads = app.downloads
+        val extracts = LISTS.flatMap { (url, parse) ->
+            try {
+                parse(downloads.text(url))
             } catch (e: Exception) { // the other list may still work
-                android.util.Log.w("MakeMapActivity", "No list of extracts", e)
+                Log.w(TAG, "No list of extracts", e)
                 emptyList()
             }
         }
         return Extract.candidates(extracts, area).mapNotNull { extract ->
-            val existing = downloads.existing(extract.url)
-            val size = existing?.length() ?: downloads.remoteSize(extract.url) ?: return@mapNotNull null
-            val coverage = (extract.coverage(area) * 100).toInt()
-            val label = StringBuilder(getString(R.string.make_offer, extract.name, extract.source, size / 1e6))
-            if (existing != null) label.append(getString(R.string.make_offer_there))
-            if (coverage < 100) label.append(getString(R.string.make_offer_part, coverage))
-            Triple(Offer(label.toString(), Uri.parse(extract.url), coverage == 100), coverage, if (existing != null) 0L else size)
-        }.sortedWith(compareBy({ !it.first.complete }, { it.third })).map { it.first }
+            if (downloads.existing(extract.url) != null) return@mapNotNull null // it is in the other list
+            val size = downloads.remoteSize(extract.url) ?: return@mapNotNull null
+            val coverage = extract.coverage(area)
+            val label = getString(R.string.make_offer, extract.name, extract.source, size / 1e6) + partOf(coverage)
+            Offer(extract.name, label, Uri.parse(extract.url), coverage, false) to size
+        }.sortedWith(compareBy({ !it.first.complete }, { it.second })).map { it.first }
     }
 
     private fun showOffers(message: String?) {
@@ -260,12 +344,27 @@ class MakeMapActivity : AppCompatActivity() {
         group.clearCheck()
         group.removeAllViews()
         for ((i, offer) in offers.withIndex()) {
+            if (i == 0 || offer.isHere != offers[i - 1].isHere) {
+                group.addView(TextView(this).apply {
+                    setText(if (offer.isHere) R.string.make_on_phone else R.string.make_to_download)
+                    setTypeface(typeface, Typeface.BOLD)
+                    setPadding(0, (12 * resources.displayMetrics.density).toInt(), 0, 0)
+                })
+            }
             group.addView(RadioButton(this).apply {
                 id = FIRST_OFFER + i
                 text = offer.label
+                setOnClickListener {
+                    picked = offer.source
+                    suggestName(offer.name)
+                }
             })
         }
-        if (offers.isNotEmpty()) group.check(FIRST_OFFER)
+        val best = offers.firstOrNull { it.source == picked } ?: offers.firstOrNull { it.complete } ?: offers.firstOrNull()
+        if (best != null) {
+            group.check(FIRST_OFFER + offers.indexOf(best))
+            suggestName(best.name)
+        }
         val metered = (getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered
         val view = findViewById<TextView>(R.id.make_message)
         view.text = message ?: if (metered) getString(R.string.make_metered) else ""
@@ -273,10 +372,30 @@ class MakeMapActivity : AppCompatActivity() {
         show()
     }
 
+    private fun chosenOffer() =
+        offers.getOrNull(findViewById<RadioGroup>(R.id.make_offers).checkedRadioButtonId - FIRST_OFFER)
+
+    /** Does not replace what the user has typed, unless [always]. */
+    private fun suggestName(name: String, always: Boolean = false) {
+        val field = findViewById<EditText>(R.id.make_name)
+        if (!always && field.text.toString() != suggestedName) return
+        suggestedName = Areas.fileName(name)
+        field.setText(suggestedName)
+    }
+
     private fun start(source: Uri) {
         val area = area ?: return
         val typed = Areas.fileName(findViewById<EditText>(R.id.make_name).text.toString())
-        MakeMapService.start(this, source, typed.ifEmpty { getString(R.string.map_title) }, area)
+        val name = typed.ifEmpty { getString(R.string.map_title) }
+        if (!app.library.ownMap(name).exists()) {
+            MakeMapService.start(this, source, name, area)
+            return
+        }
+        AlertDialog.Builder(this)
+            .setMessage(getString(R.string.make_replace_question, name))
+            .setPositiveButton(R.string.make_replace) { _, _ -> MakeMapService.start(this, source, name, area) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     // ------------------------------------------------------------- progress
@@ -284,6 +403,11 @@ class MakeMapActivity : AppCompatActivity() {
     private fun show() {
         val job = app.mapJob
         val running = job is MapJob.Running
+        if (wasRunning && !running) {
+            wasRunning = false
+            showArea() // the download is on the phone now
+        }
+        wasRunning = running
         findViewById<View>(R.id.make_form).visibility = if (running) View.GONE else View.VISIBLE
         findViewById<View>(R.id.make_running).visibility = if (running) View.VISIBLE else View.GONE
         findViewById<View>(R.id.make_route).isEnabled = app.library.state.route != null
@@ -338,6 +462,10 @@ class MakeMapActivity : AppCompatActivity() {
     }
 
     private companion object {
+        const val TAG = "MakeMapActivity"
+        val LISTS = listOf<Pair<String, (String) -> List<Extract>>>(
+            Extract.BBBIKE_LIST to Extract::parseBbbike, Extract.GEOFABRIK_LIST to Extract::parseGeofabrik
+        )
         const val ROUTE_MARGIN_KM = 3.0
         const val FIRST_OFFER = 1000
         val SIZES = mapOf(R.id.size_10 to 10.0, R.id.size_20 to 20.0, R.id.size_30 to 30.0, R.id.size_50 to 50.0)

@@ -109,7 +109,7 @@ class MapMaker(
                     var timestamp: Long? = null
                     val withWays = mutableListOf<Blob>()
                     val data = pbf.blobs().filter { blob ->
-                        if (blob.isHeader) timestamp = pbf.timestamp(blob)
+                        if (blob.isHeader) timestamp = pbf.header(blob).timestamp
                         !blob.isHeader
                     }
                     inOrder(data, { readNodes(Block(pbf.content(it))) }) { blob, found ->
